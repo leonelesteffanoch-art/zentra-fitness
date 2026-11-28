@@ -56,12 +56,36 @@ export async function PATCH(req: NextRequest) {
       fechaInicio?: unknown;
       fechaFin?: unknown;
       saldoPendiente?: unknown;
+      soloFechaFin?: unknown;
     };
 
     const membresiaId = typeof body.membresiaId === 'string' ? body.membresiaId.trim() : '';
+    const fechaFin = body.fechaFin;
+
+    if (body.soloFechaFin === true) {
+      if (!membresiaId || !esFechaISO(fechaFin)) {
+        return NextResponse.json(
+          { error: 'Membresía y fecha de vencimiento válida son obligatorios' },
+          { status: 400 }
+        );
+      }
+
+      const { error: updFechaErr } = await client
+        .from('membresias')
+        .update({ fecha_fin: fechaFin })
+        .eq('id', membresiaId)
+        .eq('gym_id', perfil.gym_id)
+        .eq('estado', 'ACTIVO');
+
+      if (updFechaErr) {
+        return NextResponse.json({ error: updFechaErr.message }, { status: 400 });
+      }
+
+      return NextResponse.json({ ok: true, membresiaId, fechaFin });
+    }
+
     const planId = typeof body.planId === 'string' ? body.planId.trim() : '';
     const fechaInicio = body.fechaInicio;
-    const fechaFin = body.fechaFin;
     const saldoNum = Number(body.saldoPendiente ?? 0);
 
     if (!membresiaId || !planId) {

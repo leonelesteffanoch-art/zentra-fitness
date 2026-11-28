@@ -6,7 +6,6 @@ import {
   Check,
   History,
   Loader2,
-  LogIn,
   Minimize2,
   Plus,
   UserPlus,
@@ -16,13 +15,13 @@ import {
 import { Portal } from '@/components/Portal';
 import { supabase } from '@/lib/supabase';
 import {
+  calcularFechaFinPlan,
   capitalizarNombre,
   diffDiasISO,
   estadoDatosSocio,
   formatearFechaDMY,
   hoyLima,
   soles,
-  sumarDias,
 } from '@/lib/formato';
 import {
   actualizarSocio,
@@ -214,7 +213,8 @@ export function MemberFormModal({
   }, [esEdicion, gymId]);
 
   const plan = planes.find((p) => p.id === planId) ?? null;
-  const fechaFinCalculada = plan && fechaInicio ? sumarDias(fechaInicio, plan.duracion_dias) : '';
+  const fechaFinCalculada =
+    plan && fechaInicio ? calcularFechaFinPlan(fechaInicio, plan.duracion_dias) : '';
   const fechaFinEfectiva = !cobroHoy && fechaFinCustom ? fechaFinCustom : fechaFinCalculada;
   const diasVigencia = fechaFinEfectiva ? diffDiasISO(fechaFinEfectiva) : null;
   const total = plan?.precio ?? 0;
@@ -381,7 +381,7 @@ export function MemberFormModal({
         await asegurarTurnoAbierto(gymId);
       }
 
-      await registrarMembresia(idSocio, plan.id, fechaInicio, pagos);
+      await registrarMembresia(idSocio, plan.id, fechaInicio, pagos, fechaFinCalculada);
 
       let ingresoRegistrado = false;
       if (permitirIngresoHoy && registrarIngresoHoy) {
@@ -612,48 +612,41 @@ export function MemberFormModal({
                   </div>
 
                   {permitirIngresoHoy && (
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={registrarIngresoHoy}
-                      onClick={() => setRegistrarIngresoHoy((v) => !v)}
-                      className={`flex w-full items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors ${
-                        registrarIngresoHoy
-                          ? 'border-2 border-ok/70 bg-ok/15'
-                          : 'border border-line bg-surface-2/60 hover:border-line/90'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <span
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-line/80 bg-surface-2/50 px-3.5 py-2.5">
+                      <span className="text-xs font-semibold text-bone">
+                        ¿Marcar ingreso de hoy?
+                      </span>
+                      <div
+                        role="group"
+                        aria-label="¿Marcar ingreso de hoy?"
+                        className="flex shrink-0 items-center gap-1.5"
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={registrarIngresoHoy}
+                          onClick={() => setRegistrarIngresoHoy(true)}
+                          className={`rounded-md px-3.5 py-1.5 text-xs font-bold transition-colors ${
                             registrarIngresoHoy
-                              ? 'bg-ok text-[#052e16]'
-                              : 'bg-surface text-muted ring-1 ring-line'
+                              ? 'bg-ok text-[#052e16] shadow-xs ring-1 ring-ok'
+                              : 'border border-line bg-surface text-muted hover:border-ok/50 hover:text-ok'
                           }`}
                         >
-                          <LogIn size={16} strokeWidth={2} />
-                        </span>
-                        <span>
-                          <span className="block text-xs font-bold text-bone">
-                            Marcar ingreso de hoy
-                          </span>
-                          <span className="block text-[11px] text-muted">
-                            {registrarIngresoHoy
-                              ? 'Quedará registrado como presente al guardar'
-                              : 'Actívalo si está entrando a entrenar ahora'}
-                          </span>
-                        </span>
-                      </span>
-                      <span
-                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide ${
-                          registrarIngresoHoy
-                            ? 'bg-ok text-[#052e16]'
-                            : 'bg-surface text-muted ring-1 ring-line'
-                        }`}
-                      >
-                        {registrarIngresoHoy ? 'SÍ' : 'NO'}
-                      </span>
-                    </button>
+                          SÍ
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={!registrarIngresoHoy}
+                          onClick={() => setRegistrarIngresoHoy(false)}
+                          className={`rounded-md px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                            !registrarIngresoHoy
+                              ? 'bg-bad text-white shadow-xs ring-1 ring-bad'
+                              : 'border border-line bg-surface text-muted hover:border-bad/50 hover:text-bad'
+                          }`}
+                        >
+                          NO
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
 
@@ -680,7 +673,9 @@ export function MemberFormModal({
                               onClick={() => {
                                 setPlanId(p.id);
                                 if (fechaInicio) {
-                                  setFechaFinCustom(sumarDias(fechaInicio, p.duracion_dias));
+                                  setFechaFinCustom(
+                                    calcularFechaFinPlan(fechaInicio, p.duracion_dias)
+                                  );
                                 }
                                 if (
                                   tipoCobro === 'dividido' &&
@@ -728,7 +723,9 @@ export function MemberFormModal({
                           const nuevaIni = e.target.value;
                           setFechaInicio(nuevaIni);
                           if (plan && nuevaIni) {
-                            setFechaFinCustom(sumarDias(nuevaIni, plan.duracion_dias));
+                            setFechaFinCustom(
+                              calcularFechaFinPlan(nuevaIni, plan.duracion_dias)
+                            );
                           }
                         }}
                         className="field !min-h-9 !py-1.5 font-mono"
@@ -792,7 +789,9 @@ export function MemberFormModal({
                           setCobroHoy(false);
                           setError(null);
                           if (plan && fechaInicio && !fechaFinCustom) {
-                            setFechaFinCustom(sumarDias(fechaInicio, plan.duracion_dias));
+                            setFechaFinCustom(
+                              calcularFechaFinPlan(fechaInicio, plan.duracion_dias)
+                            );
                           }
                         }}
                         className={`btn btn-secondary !h-auto flex-col items-start gap-0.5 !px-3 !py-2 text-left ${

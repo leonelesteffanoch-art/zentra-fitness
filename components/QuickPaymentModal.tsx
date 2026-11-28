@@ -7,12 +7,12 @@ import { listarPlanes, registrarMembresia, abonarMembresia } from '@/services/so
 import { asegurarTurnoAbierto } from '@/services/cajaService';
 import { supabase } from '@/lib/supabase';
 import {
+  calcularFechaFinPlan,
   diffDiasISO,
   formatearFechaDMY,
   formatearNombreSocio,
   hoyLima,
   soles,
-  sumarDias,
 } from '@/lib/formato';
 import type { MetodoPago, PagoInput, Plan, SocioEstado } from '@/types';
 
@@ -73,7 +73,7 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
   }, [onClose]);
 
   const plan = planes.find((p) => p.id === planId) ?? null;
-  const fechaFinCalculada = plan ? sumarDias(fechaInicio, plan.duracion_dias) : '';
+  const fechaFinCalculada = plan ? calcularFechaFinPlan(fechaInicio, plan.duracion_dias) : '';
   const fechaFinEfectiva = esMigracion && fechaFinCustom ? fechaFinCustom : fechaFinCalculada;
   const diasVigenciaHoy = fechaFinEfectiva ? diffDiasISO(fechaFinEfectiva) : null;
 
@@ -155,7 +155,7 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
       }
 
       if (modo === 'renovar' && plan) {
-        await registrarMembresia(socio.socio_id, plan.id, fechaInicio, pagos);
+        await registrarMembresia(socio.socio_id, plan.id, fechaInicio, pagos, fechaFinCalculada);
         onDone(
           pendiente > 0
             ? `Membresía registrada. Queda a cuenta ${soles(pendiente)}`
@@ -220,7 +220,7 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
                             setPlanId(p.id);
                             const metodoActual = lineas[0]?.metodo ?? 'Efectivo';
                             setLineas([{ metodo: metodoActual, monto: p.precio.toFixed(2) }]);
-                            setFechaFinCustom(sumarDias(fechaInicio, p.duracion_dias));
+                            setFechaFinCustom(calcularFechaFinPlan(fechaInicio, p.duracion_dias));
                           }}
                           aria-pressed={activo}
                           className={`rounded-md p-3.5 text-left transition-colors ${
@@ -258,7 +258,7 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
                       const nuevaIni = e.target.value;
                       setFechaInicio(nuevaIni);
                       if (plan && nuevaIni) {
-                        setFechaFinCustom(sumarDias(nuevaIni, plan.duracion_dias));
+                        setFechaFinCustom(calcularFechaFinPlan(nuevaIni, plan.duracion_dias));
                       }
                     }}
                     className="field font-mono"
@@ -318,7 +318,7 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
                       const activado = e.target.checked;
                       setEsMigracion(activado);
                       if (activado && plan) {
-                        setFechaFinCustom(sumarDias(fechaInicio, plan.duracion_dias));
+                        setFechaFinCustom(calcularFechaFinPlan(fechaInicio, plan.duracion_dias));
                       }
                     }}
                     className="mt-0.5 h-4 w-4 accent-brand"

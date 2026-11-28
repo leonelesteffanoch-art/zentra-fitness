@@ -8,7 +8,7 @@ import {
   listarPlanes,
   obtenerMembresiaEstadoPorId,
 } from '@/services/sociosService';
-import { diffDiasISO, formatearFechaDMY, soles, sumarDias } from '@/lib/formato';
+import { calcularFechaFinPlan, diffDiasISO, formatearFechaDMY, soles } from '@/lib/formato';
 import type { MembresiaEstado, Plan } from '@/types';
 
 interface Props {
@@ -165,7 +165,7 @@ export function EditMembershipModal({
                           onClick={() => {
                             setPlanId(p.id);
                             if (fechaInicio) {
-                              setFechaFin(sumarDias(fechaInicio, p.duracion_dias));
+                              setFechaFin(calcularFechaFinPlan(fechaInicio, p.duracion_dias));
                             }
                           }}
                           aria-pressed={activo}
@@ -206,7 +206,7 @@ export function EditMembershipModal({
                         const nuevaIni = e.target.value;
                         setFechaInicio(nuevaIni);
                         if (planSeleccionado && nuevaIni) {
-                          setFechaFin(sumarDias(nuevaIni, planSeleccionado.duracion_dias));
+                          setFechaFin(calcularFechaFinPlan(nuevaIni, planSeleccionado.duracion_dias));
                         }
                       }}
                       className="field font-mono"

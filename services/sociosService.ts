@@ -288,7 +288,8 @@ export async function registrarMembresia(
   socioId: string,
   planId: string,
   fechaInicio: string,
-  pagos: PagoInput[] = []
+  pagos: PagoInput[] = [],
+  fechaFinEsperada?: string
 ): Promise<string> {
   const { data, error } = await supabase.rpc('registrar_membresia', {
     p_socio_id: socioId,
@@ -297,7 +298,32 @@ export async function registrarMembresia(
     p_pagos: pagos,
   });
   if (error) throw new Error(error.message);
-  return data as string;
+  const membresiaId = data as string;
+
+  if (fechaFinEsperada) {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (token) {
+      const res = await fetch('/api/socios/membresia', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          membresiaId,
+          fechaFin: fechaFinEsperada,
+          soloFechaFin: true,
+        }),
+      });
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errBody.error ?? 'Se registró el cobro, pero no se pudo fijar la fecha de vencimiento');
+      }
+    }
+  }
+
+  return membresiaId;
 }
 
 /** Abona a la deuda de una membresía (pago a cuenta). */

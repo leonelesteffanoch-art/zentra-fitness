@@ -15,6 +15,7 @@ import { Portal } from '@/components/Portal';
 import { supabase } from '@/lib/supabase';
 import { listarPlanes } from '@/services/sociosService';
 import {
+  calcularFechaFinPlan,
   diffDiasISO,
   formatearFechaDMY,
   formatearNombreSocio,
@@ -377,7 +378,7 @@ export function ImportSociosModal({ gymId, onClose, onDone }: Props) {
       let fin = parsearFechaExcel(f.fechaFinRaw);
       if (planEncontrado) {
         if (ini && !fin) {
-          fin = sumarDias(ini, planEncontrado.duracion_dias);
+          fin = calcularFechaFinPlan(ini, planEncontrado.duracion_dias);
         } else if (!ini && fin) {
           ini = sumarDias(fin, -planEncontrado.duracion_dias);
         }
