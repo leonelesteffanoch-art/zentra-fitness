@@ -87,8 +87,9 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
   const [lineas, setLineas] = useState<LineaPago[]>([{ metodo: 'Efectivo', monto: '' }]);
   const [modoMixto, setModoMixto] = useState(false);
   const [metodoRapido, setMetodoRapido] = useState<MetodoPago>('Efectivo');
-  const [enviando, setEnviando] = useState(false);
+  const [metodoEnviando, setMetodoEnviando] = useState<MetodoPago | 'modal' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const enviando = metodoEnviando !== null;
 
   // Filtros de categoría y búsqueda rápida
   const [categoriaActiva, setCategoriaActiva] = useState<string>('todos');
@@ -221,7 +222,6 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
 
   function agregarProducto(prod: Producto) {
     sumar(prod, 1);
-    setModalTicketAbierto(true);
   }
 
   function limpiarCarrito() {
@@ -234,7 +234,7 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
     setModalTicketAbierto(false);
   }
 
-  async function cobrar() {
+  async function cobrar(metodoDirecto?: MetodoPago) {
     if (itemsSeleccionados.length === 0) return;
     setError(null);
 
@@ -243,18 +243,20 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
       cantidad: i.cantidad,
     }));
 
-    const pagos: PagoInput[] = modoMixto
+    const pagos: PagoInput[] = metodoDirecto
+      ? [{ metodo: metodoDirecto, monto: Math.round(total * 100) / 100 }]
+      : modoMixto
       ? lineas
           .filter((l) => Number(l.monto) > 0)
           .map((l) => ({ metodo: l.metodo, monto: Number(l.monto) }))
       : [{ metodo: metodoRapido, monto: Math.round(total * 100) / 100 }];
 
-    if (modoMixto && Math.round(sumaMixto * 100) !== Math.round(total * 100)) {
+    if (!metodoDirecto && modoMixto && Math.round(sumaMixto * 100) !== Math.round(total * 100)) {
       setError(`La suma del pago mixto (${soles(sumaMixto)}) debe igualar el total (${soles(total)})`);
       return;
     }
 
-    setEnviando(true);
+    setMetodoEnviando(metodoDirecto ?? 'modal');
     try {
       await registrarVenta(items, pagos, {
         cliente: cliente.trim() ? cliente.trim() : undefined,
@@ -267,12 +269,15 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo registrar la venta');
     } finally {
-      setEnviando(false);
+      setMetodoEnviando(null);
     }
   }
 
   return (
-    <section aria-label="Mostrador de ventas" className="space-y-4">
+    <section
+      aria-label="Mostrador de ventas"
+      className={`space-y-4 ${itemsSeleccionados.length > 0 ? 'pb-28' : ''}`}
+    >
       {/* Cabecera del mostrador con buscador rápido */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -363,7 +368,7 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
             No se encontraron productos que coincidan con la búsqueda.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {productosFiltrados.map((grupo) => {
                 const tieneVariantes = grupo.variantes.length > 1;
                 const cantTotal = grupo.variantes.reduce((sum, v) => sum + (carrito[v.id] ?? 0), 0);
@@ -404,9 +409,6 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
                             const cantVar = carrito[v.id] ?? 0;
                             const sinStock = !v.es_servicio && v.stock <= 0;
                             const esHelada = v.tipo === 'helada';
-                            const pctStock = v.es_servicio
-                              ? 100
-                              : Math.min(100, Math.round((v.stock / 40) * 100));
 
                             return (
                               <button
@@ -414,7 +416,7 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
                                 type="button"
                                 disabled={sinStock}
                                 onClick={() => agregarProducto(v.productoOriginal)}
-                                className={`group relative flex flex-col items-center justify-center rounded-md p-2 text-center transition-all ${
+                                className={`group relative flex flex-col items-center justify-center rounded-md p-2.5 text-center transition-all ${
                                   cantVar > 0
                                     ? esHelada
                                       ? 'border border-cyan-400/80 bg-cyan-950/70 text-cyan-200'
@@ -433,11 +435,11 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
                                   <span>{esHelada ? 'Helada' : 'Al tiempo'}</span>
                                 </span>
 
-                                <span className="mt-0.5 font-mono text-xs font-bold tabular-nums">
+                                <span className="mt-0.5 font-mono text-sm font-bold tabular-nums">
                                   {soles(v.precio)}
                                 </span>
 
-                                <div className="mt-1.5 flex w-full items-center justify-between text-[10px]">
+                                <div className="mt-1 flex w-full items-center justify-between text-[10px]">
                                   {sinStock ? (
                                     <span className="font-bold text-bad">Agotado</span>
                                   ) : !v.es_servicio && v.stock <= 5 ? (
@@ -451,23 +453,6 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
                                     </span>
                                   )}
                                 </div>
-
-                                {!v.es_servicio && (
-                                  <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-ink/70">
-                                    <div
-                                      className={`h-full rounded-full ${
-                                        sinStock
-                                          ? 'bg-bad'
-                                          : v.stock <= 5
-                                          ? 'bg-warn'
-                                          : esHelada
-                                          ? 'bg-cyan-400'
-                                          : 'bg-ok'
-                                      }`}
-                                      style={{ width: `${pctStock}%` }}
-                                    />
-                                  </div>
-                                )}
                               </button>
                             );
                           })}
@@ -479,9 +464,6 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
                         const v = grupo.variantes[0];
                         const cantVar = carrito[v.id] ?? 0;
                         const sinStock = !v.es_servicio && v.stock <= 0;
-                        const pctStock = v.es_servicio
-                          ? 100
-                          : Math.min(100, Math.round((v.stock / 30) * 100));
 
                         return (
                           <button
@@ -506,7 +488,7 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
                                     <span className="font-bold text-bad">Agotado</span>
                                   ) : v.stock <= 5 ? (
                                     <span className="font-semibold text-warn">
-                                      Stock bajo ({v.stock})
+                                      Quedan {v.stock}
                                     </span>
                                   ) : (
                                     <span className="text-muted">Stock: {v.stock}</span>
@@ -518,17 +500,6 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
                                 {cantVar > 0 ? `+1 (${cantVar})` : 'Agregar'}
                               </span>
                             </div>
-
-                            {!v.es_servicio && (
-                              <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-ink/70">
-                                <div
-                                  className={`h-full rounded-full ${
-                                    sinStock ? 'bg-bad' : v.stock <= 5 ? 'bg-warn' : 'bg-ok'
-                                  }`}
-                                  style={{ width: `${pctStock}%` }}
-                                />
-                              </div>
-                            )}
                           </button>
                         );
                       })()
@@ -539,6 +510,115 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
             </div>
           )}
       </div>
+
+      {/* Barra fija inferior de cobro rápido en 2 toques */}
+      {itemsSeleccionados.length > 0 && !modalTicketAbierto && (
+        <Portal>
+          <div
+            role="region"
+            aria-label="Cobro rápido de productos"
+            className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-brand/80 bg-surface/95 px-4 py-3 shadow-2xl backdrop-blur-md"
+          >
+            <div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center justify-between gap-3 sm:justify-start">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand font-mono text-sm font-bold text-ink tabular-nums">
+                    {totalItems}
+                  </span>
+                  <div className="min-w-0">
+                    {itemsSeleccionados.length === 1 ? (
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-semibold text-bone">
+                          {itemsSeleccionados[0].cantidad}× {itemsSeleccionados[0].producto.nombre}
+                        </p>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => sumar(itemsSeleccionados[0].producto, -1)}
+                            className="btn btn-ghost !min-h-7 !px-1.5 hover:bg-bad/20 hover:text-bad"
+                            aria-label="Quitar uno"
+                          >
+                            <Minus size={13} strokeWidth={2} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => sumar(itemsSeleccionados[0].producto, 1)}
+                            className="btn btn-ghost !min-h-7 !px-1.5 hover:bg-brand/20 hover:text-brand"
+                            aria-label="Sumar uno"
+                          >
+                            <Plus size={13} strokeWidth={2} />
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="truncate text-sm font-semibold text-bone">
+                        {itemsSeleccionados
+                          .map((it) => `${it.cantidad}× ${it.nombreBase}`)
+                          .join(' · ')}
+                      </p>
+                    )}
+                    <p className="font-mono text-xl font-bold text-bone tabular-nums">
+                      {soles(total)}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={limpiarCarrito}
+                  title="Vaciar carrito"
+                  className="inline-flex shrink-0 items-center gap-1 rounded px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-bad/15 hover:text-bad"
+                >
+                  <Trash2 size={14} strokeWidth={1.75} />
+                  <span className="hidden sm:inline">Vaciar</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {error && (
+                  <p role="alert" className="w-full text-xs font-medium text-bad sm:w-auto sm:max-w-xs">
+                    {error}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  disabled={enviando}
+                  onClick={() => void cobrar('Efectivo')}
+                  className="btn btn-enter !min-h-11 flex-1 !px-4 text-sm font-bold tabular-nums sm:flex-none"
+                >
+                  {metodoEnviando === 'Efectivo' ? (
+                    <Loader2 size={16} strokeWidth={2} className="animate-spin" />
+                  ) : (
+                    <Banknote size={16} strokeWidth={2} />
+                  )}
+                  Efectivo · {soles(total)}
+                </button>
+                <button
+                  type="button"
+                  disabled={enviando}
+                  onClick={() => void cobrar('Yape')}
+                  className="btn !min-h-11 flex-1 bg-purple-600 !px-4 text-sm font-bold text-white hover:bg-purple-500 tabular-nums sm:flex-none"
+                >
+                  {metodoEnviando === 'Yape' ? (
+                    <Loader2 size={16} strokeWidth={2} className="animate-spin" />
+                  ) : (
+                    <Check size={16} strokeWidth={2.25} />
+                  )}
+                  Yape · {soles(total)}
+                </button>
+                <button
+                  type="button"
+                  disabled={enviando}
+                  onClick={() => setModalTicketAbierto(true)}
+                  className="btn btn-secondary !min-h-11 !px-3 text-xs"
+                >
+                  Más opciones
+                </button>
+              </div>
+            </div>
+          </div>
+        </Portal>
+      )}
 
       {/* Ventana flotante del Ticket de venta (se abre al agregar un producto) */}
       {modalTicketAbierto && itemsSeleccionados.length > 0 && (
@@ -821,7 +901,7 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
                 <button
                   type="button"
                   disabled={enviando}
-                  onClick={cobrar}
+                  onClick={() => void cobrar()}
                   className="btn btn-primary !min-h-11 w-full whitespace-nowrap font-bold tabular-nums"
                 >
                   {enviando ? (

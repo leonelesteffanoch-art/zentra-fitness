@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowDownCircle,
+  ChevronDown,
   Loader2,
   Lock,
+  ShoppingBag,
   Unlock,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
@@ -16,12 +19,14 @@ import { ToastBanner } from '@/components/ToastBanner';
 import {
   abrirTurno,
   anularMovimiento,
+  asegurarTurnoAbierto,
   cerrarTurno,
   listarProductos,
   movimientosDeTurno,
   registrarEgreso,
   resumenTurno,
   turnoAbierto,
+  turnoSegunHoraLima,
 } from '@/services/cajaService';
 import { soles } from '@/lib/formato';
 import type {
@@ -47,10 +52,12 @@ export default function CajaPage() {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [ultimoCierre, setUltimoCierre] = useState<CierreTurnoResultado | null>(null);
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
+  const [tab, setTab] = useState<'vender' | 'resumen'>('vender');
 
   // Estado formulario Apertura
   const [turnoNombre, setTurnoNombre] = useState<TurnoNombre>('Mañana');
   const [fondoInicial, setFondoInicial] = useState('0');
+  const [mostrarOpcionesApertura, setMostrarOpcionesApertura] = useState(false);
   const [abriendo, setAbriendo] = useState(false);
 
   // Estado modal/drawer Egreso
@@ -66,34 +73,40 @@ export default function CajaPage() {
   const [obsCierre, setObsCierre] = useState('');
   const [cerrando, setCerrando] = useState(false);
 
-  const cargarTodo = useCallback(async () => {
-    if (!gymId) return;
-    try {
-      const [t, prods] = await Promise.all([turnoAbierto(gymId), listarProductos(gymId)]);
-      const [res, movs] = t
-        ? await Promise.all([
-            resumenTurno(t.id, Number(t.fondo_inicial) || 0),
-            movimientosDeTurno(t.id),
-          ])
-        : [null, [] as MovimientoCaja[]];
-      setTurno(t);
-      setProductos(prods);
-      setResumen(res);
-      setMovimientos(movs);
-    } catch (e) {
-      setAviso({
-        tipo: 'error',
-        texto: e instanceof Error ? e.message : 'No se pudo cargar la caja',
-      });
-    } finally {
-      setCargando(false);
-    }
-  }, [gymId]);
+  const cargarTodo = useCallback(
+    async (autoAbrir = false) => {
+      if (!gymId) return;
+      try {
+        const [t, prods] = await Promise.all([
+          autoAbrir ? asegurarTurnoAbierto(gymId) : turnoAbierto(gymId),
+          listarProductos(gymId),
+        ]);
+        const [res, movs] = t
+          ? await Promise.all([
+              resumenTurno(t.id, Number(t.fondo_inicial) || 0),
+              movimientosDeTurno(t.id),
+            ])
+          : [null, [] as MovimientoCaja[]];
+        setTurno(t);
+        setProductos(prods);
+        setResumen(res);
+        setMovimientos(movs);
+      } catch (e) {
+        setAviso({
+          tipo: 'error',
+          texto: e instanceof Error ? e.message : 'No se pudo cargar la caja',
+        });
+      } finally {
+        setCargando(false);
+      }
+    },
+    [gymId]
+  );
 
   useEffect(() => {
     if (!gymId) return;
     let cancelado = false;
-    Promise.all([turnoAbierto(gymId), listarProductos(gymId)])
+    Promise.all([asegurarTurnoAbierto(gymId), listarProductos(gymId)])
       .then(async ([t, prods]) => {
         const [res, movs] = t
           ? await Promise.all([
@@ -123,24 +136,45 @@ export default function CajaPage() {
     };
   }, [gymId]);
 
+  async function handleAbrirRapido() {
+    setAviso(null);
+    setUltimoCierre(null);
+    setAbriendo(true);
+    const turnoAuto = turnoSegunHoraLima();
+    try {
+      await abrirTurno(turnoAuto, 0);
+      setTab('vender');
+      setAviso({ tipo: 'ok', texto: `Caja lista · Turno ${turnoAuto} iniciado` });
+      await cargarTodo();
+    } catch (err) {
+      setAviso({
+        tipo: 'error',
+        texto: err instanceof Error ? err.message : 'No se pudo iniciar la caja',
+      });
+    } finally {
+      setAbriendo(false);
+    }
+  }
+
   async function handleAbrirTurno(e: FormEvent) {
     e.preventDefault();
     setAviso(null);
     setUltimoCierre(null);
     const fondo = Number(fondoInicial);
     if (Number.isNaN(fondo) || fondo < 0) {
-      setAviso({ tipo: 'error', texto: 'Ingresa un fondo inicial válido' });
+      setAviso({ tipo: 'error', texto: 'Ingresa un sencillo inicial válido' });
       return;
     }
     setAbriendo(true);
     try {
       await abrirTurno(turnoNombre, fondo);
-      setAviso({ tipo: 'ok', texto: `Turno ${turnoNombre} abierto con ${soles(fondo)}` });
+      setTab('vender');
+      setAviso({ tipo: 'ok', texto: `Turno ${turnoNombre} iniciado con ${soles(fondo)}` });
       await cargarTodo();
     } catch (err) {
       setAviso({
         tipo: 'error',
-        texto: err instanceof Error ? err.message : 'Error al abrir turno',
+        texto: err instanceof Error ? err.message : 'Error al iniciar la caja',
       });
     } finally {
       setAbriendo(false);
@@ -163,13 +197,13 @@ export default function CajaPage() {
       setMostrarEgreso(false);
       setAviso({
         tipo: 'ok',
-        texto: `Egreso registrado: ${conceptoEgreso.trim()} (${soles(monto)})`,
+        texto: `Gasto registrado: ${conceptoEgreso.trim()} (${soles(monto)})`,
       });
       await cargarTodo();
     } catch (err) {
       setAviso({
         tipo: 'error',
-        texto: err instanceof Error ? err.message : 'Error al registrar egreso',
+        texto: err instanceof Error ? err.message : 'Error al registrar gasto',
       });
     } finally {
       setGuardandoEgreso(false);
@@ -180,12 +214,12 @@ export default function CajaPage() {
     setAviso(null);
     try {
       await anularMovimiento(id, motivo);
-      setAviso({ tipo: 'ok', texto: 'Movimiento anulado correctamente' });
+      setAviso({ tipo: 'ok', texto: 'Registro anulado correctamente' });
       await cargarTodo();
     } catch (err) {
       setAviso({
         tipo: 'error',
-        texto: err instanceof Error ? err.message : 'No se pudo anular el movimiento',
+        texto: err instanceof Error ? err.message : 'No se pudo anular el registro',
       });
     }
   }
@@ -195,7 +229,7 @@ export default function CajaPage() {
     if (!turno) return;
     const real = Number(efectivoReal);
     if (efectivoReal.trim() === '' || Number.isNaN(real) || real < 0) {
-      setAviso({ tipo: 'error', texto: 'Ingresa el efectivo real contado en caja' });
+      setAviso({ tipo: 'error', texto: 'Ingresa la plata contada en el cajón' });
       return;
     }
     setCerrando(true);
@@ -206,12 +240,12 @@ export default function CajaPage() {
       setMostrarCierre(false);
       setEfectivoReal('');
       setObsCierre('');
-      setAviso({ tipo: 'ok', texto: 'Turno cerrado correctamente' });
+      setAviso({ tipo: 'ok', texto: 'Día cerrado correctamente' });
       await cargarTodo();
     } catch (err) {
       setAviso({
         tipo: 'error',
-        texto: err instanceof Error ? err.message : 'No se pudo cerrar el turno',
+        texto: err instanceof Error ? err.message : 'No se pudo cerrar el día',
       });
     } finally {
       setCerrando(false);
@@ -232,6 +266,10 @@ export default function CajaPage() {
       ? Math.round((Number(efectivoReal) - resumen.efectivo_esperado) * 100) / 100
       : null;
 
+  const otrosMediosHoy = resumen
+    ? resumen.ingresos_yape + resumen.ingresos_plin + resumen.ingresos_tarjeta
+    : 0;
+
   return (
     <div className="panel-fade-in space-y-6">
       {/* Cabecera */}
@@ -246,37 +284,59 @@ export default function CajaPage() {
               <span className="inline-flex items-center gap-1.5 rounded-full border border-ok/30 bg-ok/15 px-3 py-1 text-xs font-semibold text-ok">
                 <span className="h-2 w-2 rounded-full bg-ok animate-pulse" />
                 <Unlock size={13} strokeWidth={1.75} />
-                Turno {turno.turno} abierto
+                Caja abierta · Turno {turno.turno}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-warn/30 bg-warn/15 px-3 py-1 text-xs font-semibold text-warn">
                 <Lock size={13} strokeWidth={1.75} />
-                Turno cerrado
+                Caja cerrada
               </span>
             )}
           </div>
         </div>
 
-        {turno && (
-          <div className="flex flex-wrap items-center gap-2.5">
+        {turno && resumen && (
+          <div
+            role="tablist"
+            aria-label="Secciones de caja"
+            className="grid w-full grid-cols-2 gap-1.5 rounded-lg border border-line bg-surface p-1.5 sm:w-auto"
+          >
             <button
               type="button"
-              onClick={() => setMostrarEgreso(true)}
-              className="btn btn-secondary !min-h-10"
+              role="tab"
+              aria-selected={tab === 'vender'}
+              onClick={() => setTab('vender')}
+              className={`flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition-colors ${
+                tab === 'vender'
+                  ? 'bg-brand text-ink shadow-xs'
+                  : 'text-muted hover:bg-surface-2 hover:text-bone'
+              }`}
             >
-              <ArrowDownCircle size={16} strokeWidth={1.75} />
-              Registrar egreso
+              <ShoppingBag size={16} strokeWidth={1.85} />
+              Vender
             </button>
             <button
               type="button"
-              onClick={() => {
-                setMostrarCierre(true);
-                if (resumen) setEfectivoReal(resumen.efectivo_esperado.toFixed(2));
-              }}
-              className="btn btn-ghost !min-h-10"
+              role="tab"
+              aria-selected={tab === 'resumen'}
+              onClick={() => setTab('resumen')}
+              className={`flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition-colors ${
+                tab === 'resumen'
+                  ? 'bg-brand text-ink shadow-xs'
+                  : 'text-muted hover:bg-surface-2 hover:text-bone'
+              }`}
             >
-              <Lock size={16} strokeWidth={1.75} />
-              Cerrar turno
+              <Wallet size={16} strokeWidth={1.85} />
+              <span>Resumen de hoy</span>
+              <span
+                className={`rounded-full px-2 py-0.5 font-mono text-xs tabular-nums ${
+                  tab === 'resumen'
+                    ? 'bg-ink/20 text-ink'
+                    : 'bg-surface-2 text-bone'
+                }`}
+              >
+                {soles(resumen.total_ingresos)}
+              </span>
             </button>
           </div>
         )}
@@ -287,16 +347,16 @@ export default function CajaPage() {
       {/* Resumen del último cierre recién ejecutado */}
       {ultimoCierre && !turno && (
         <section className="panel-card panel-fade-in p-6">
-          <h2 className="section-title text-lg">Arqueo final del último turno cerrado</h2>
+          <h2 className="section-title text-lg">Resumen del cierre</h2>
           <dl className="mt-4 grid grid-cols-2 gap-4 tabular-nums sm:grid-cols-4">
             <div className="rounded-md bg-ink/50 p-3">
-              <dt className="text-xs text-muted">Efectivo esperado</dt>
+              <dt className="text-xs text-muted">Plata esperada en cajón</dt>
               <dd className="mt-0.5 font-mono text-xl font-bold text-bone">
                 {soles(ultimoCierre.efectivo_esperado)}
               </dd>
             </div>
             <div className="rounded-md bg-ink/50 p-3">
-              <dt className="text-xs text-muted">Efectivo real contado</dt>
+              <dt className="text-xs text-muted">Plata contada</dt>
               <dd className="mt-0.5 font-mono text-xl font-bold text-bone">
                 {soles(ultimoCierre.efectivo_real)}
               </dd>
@@ -317,7 +377,7 @@ export default function CajaPage() {
               </dd>
             </div>
             <div className="rounded-md bg-ink/50 p-3">
-              <dt className="text-xs text-muted">Total ingresos turno</dt>
+              <dt className="text-xs text-muted">Total vendido</dt>
               <dd className="mt-0.5 font-mono text-xl font-bold text-bone">
                 {soles(ultimoCierre.total_ingresos)}
               </dd>
@@ -326,96 +386,174 @@ export default function CajaPage() {
         </section>
       )}
 
-      {/* ESTADO 1: No hay turno abierto -> Formulario de Apertura */}
+      {/* ESTADO 1: Caja cerrada manualmente -> Apertura simple en 1 clic */}
       {!turno && (
-        <section className="panel-card mx-auto max-w-md p-6 sm:p-8">
-          <h2 className="section-title text-xl">Abrir turno de caja</h2>
-          <p className="mt-1 mb-6 text-sm text-muted">
-            Declara el sencillo o fondo inicial en efectivo con el que arranca la recepción.
-          </p>
+        <section className="panel-card mx-auto max-w-md space-y-5 p-6 sm:p-8">
+          <div>
+            <h2 className="section-title text-xl">Empezar caja hoy</h2>
+            <p className="mt-1 text-sm text-muted">
+              Pulsa el botón para empezar a vender al instante, sin llenar formularios.
+            </p>
+          </div>
 
-          <form onSubmit={handleAbrirTurno} className="space-y-5">
-            <fieldset>
-              <legend className="label">Turno operativo</legend>
-              <div className="grid grid-cols-2 gap-2">
-                {(['Mañana', 'Tarde'] as TurnoNombre[]).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setTurnoNombre(t)}
-                    aria-pressed={turnoNombre === t}
-                    className={`rounded-md py-2.5 text-sm font-semibold transition-all ${
-                      turnoNombre === t
-                        ? 'bg-brand text-ink shadow-xs'
-                        : 'border border-line bg-surface-2 text-muted hover:text-bone'
-                    }`}
-                  >
-                    Turno {t}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
+          <button
+            type="button"
+            disabled={abriendo}
+            onClick={() => void handleAbrirRapido()}
+            className="btn btn-primary w-full !min-h-12 text-base font-bold"
+          >
+            {abriendo ? (
+              <Loader2 size={18} strokeWidth={1.75} className="animate-spin" />
+            ) : (
+              <Unlock size={18} strokeWidth={1.75} />
+            )}
+            Empezar caja hoy (S/ 0)
+          </button>
 
-            <div>
-              <label htmlFor="fondo-inicial" className="label">
-                Fondo inicial en efectivo (S/)
-              </label>
-              <input
-                id="fondo-inicial"
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.50"
-                required
-                value={fondoInicial}
-                onChange={(e) => setFondoInicial(e.target.value)}
-                className="field !bg-surface-2 font-mono text-lg tabular-nums"
+          <div className="border-t border-line/70 pt-3">
+            <button
+              type="button"
+              onClick={() => setMostrarOpcionesApertura((v) => !v)}
+              className="flex w-full items-center justify-between text-xs font-medium text-muted hover:text-bone"
+            >
+              <span>¿Empiezas con sencillo o quieres elegir turno?</span>
+              <ChevronDown
+                size={15}
+                className={`transition-transform ${mostrarOpcionesApertura ? 'rotate-180' : ''}`}
               />
-              <div className="mt-2 flex gap-1.5">
-                {[0, 20, 50, 100].map((monto) => (
-                  <button
-                    key={monto}
-                    type="button"
-                    onClick={() => setFondoInicial(String(monto))}
-                    className="rounded border border-line bg-ink/60 px-2.5 py-1 font-mono text-xs text-muted hover:border-brand/50 hover:text-bone"
-                  >
-                    S/ {monto}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <button type="submit" disabled={abriendo} className="btn btn-primary w-full !min-h-11">
-              {abriendo && <Loader2 size={16} strokeWidth={1.75} className="animate-spin" />}
-              <Unlock size={16} strokeWidth={1.75} />
-              Abrir turno {turnoNombre}
             </button>
-          </form>
+
+            {mostrarOpcionesApertura && (
+              <form onSubmit={handleAbrirTurno} className="mt-4 space-y-4">
+                <fieldset>
+                  <legend className="label">Turno</legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['Mañana', 'Tarde'] as TurnoNombre[]).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setTurnoNombre(t)}
+                        aria-pressed={turnoNombre === t}
+                        className={`rounded-md py-2 text-sm font-semibold transition-all ${
+                          turnoNombre === t
+                            ? 'bg-brand text-ink shadow-xs'
+                            : 'border border-line bg-surface-2 text-muted hover:text-bone'
+                        }`}
+                      >
+                        Turno {t}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <div>
+                  <label htmlFor="fondo-inicial" className="label">
+                    Sencillo inicial en efectivo (S/)
+                  </label>
+                  <input
+                    id="fondo-inicial"
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="0.50"
+                    required
+                    value={fondoInicial}
+                    onChange={(e) => setFondoInicial(e.target.value)}
+                    className="field !bg-surface-2 font-mono text-lg tabular-nums"
+                  />
+                  <div className="mt-2 flex gap-1.5">
+                    {[0, 20, 50, 100].map((monto) => (
+                      <button
+                        key={monto}
+                        type="button"
+                        onClick={() => setFondoInicial(String(monto))}
+                        className="rounded border border-line bg-ink/60 px-2.5 py-1 font-mono text-xs text-muted hover:border-brand/50 hover:text-bone"
+                      >
+                        S/ {monto}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <button type="submit" disabled={abriendo} className="btn btn-secondary w-full !min-h-10">
+                  {abriendo && <Loader2 size={16} strokeWidth={1.75} className="animate-spin" />}
+                  Iniciar Turno {turnoNombre} con {soles(Number(fondoInicial) || 0)}
+                </button>
+              </form>
+            )}
+          </div>
         </section>
       )}
 
-      {/* ESTADO 2: Turno abierto -> POS protagonista + Arqueo en vivo */}
+      {/* ESTADO 2: Turno abierto -> 2 pestañas claras (Vender / Resumen de hoy) */}
       {turno && resumen && (
         <>
-          <div className="grid items-start gap-6 lg:grid-cols-[1.95fr_1fr]">
-            <PosPanel
-              productos={productos}
-              onVentaCompletada={async (msg) => {
-                setAviso({ tipo: 'ok', texto: msg });
-                await cargarTodo();
-              }}
-            />
+          {tab === 'vender' ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line/80 bg-surface px-4 py-2.5 text-xs">
+                <p className="text-muted tabular-nums">
+                  <strong className="text-bone">Hoy:</strong> Efectivo{' '}
+                  <span className="font-mono font-semibold text-ok">
+                    {soles(resumen.ingresos_efectivo)}
+                  </span>{' '}
+                  · Yape/Otros{' '}
+                  <span className="font-mono font-semibold text-bone">
+                    {soles(otrosMediosHoy)}
+                  </span>{' '}
+                  · Total{' '}
+                  <span className="font-mono font-bold text-brand">
+                    {soles(resumen.total_ingresos)}
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setTab('resumen')}
+                  className="font-semibold text-brand hover:underline"
+                >
+                  Ver resumen y gastos →
+                </button>
+              </div>
 
-            <div className="lg:sticky lg:top-6">
-              <CashSummaryStrip turno={turno} resumen={resumen} />
+              <PosPanel
+                productos={productos}
+                onVentaCompletada={async (msg) => {
+                  setAviso({ tipo: 'ok', texto: msg });
+                  await cargarTodo();
+                }}
+              />
             </div>
-          </div>
+          ) : (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setMostrarEgreso(true)}
+                  className="btn btn-secondary !min-h-10"
+                >
+                  <ArrowDownCircle size={16} strokeWidth={1.75} />
+                  Registrar gasto / retiro
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMostrarCierre(true);
+                    setEfectivoReal(resumen.efectivo_esperado.toFixed(2));
+                  }}
+                  className="btn btn-ghost !min-h-10"
+                >
+                  <Lock size={16} strokeWidth={1.75} />
+                  Cerrar día
+                </button>
+              </div>
 
-          <CashClosureTable movimientos={movimientos} onAnular={handleAnular} />
+              <CashSummaryStrip turno={turno} resumen={resumen} />
+              <CashClosureTable movimientos={movimientos} onAnular={handleAnular} />
+            </div>
+          )}
         </>
       )}
 
-      {/* Drawer / Modal: Registrar Egreso */}
+      {/* Modal: Registrar Gasto o Retiro */}
       {mostrarEgreso && turno && (
         <Portal>
           <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs sm:items-center sm:p-6">
@@ -428,10 +566,10 @@ export default function CajaPage() {
             <div className="mb-5 flex items-start justify-between">
               <div>
                 <h2 id="egreso-modal-titulo" className="section-title text-xl">
-                  Registrar egreso o gasto
+                  Registrar gasto o retiro
                 </h2>
                 <p className="mt-0.5 text-xs text-muted">
-                  Salidas de caja chica durante el turno actual
+                  Salidas de plata durante el turno actual
                 </p>
               </div>
               <button
@@ -534,7 +672,7 @@ export default function CajaPage() {
                   {guardandoEgreso && (
                     <Loader2 size={16} strokeWidth={1.5} className="animate-spin" />
                   )}
-                  Guardar egreso
+                  Guardar gasto
                 </button>
               </div>
             </form>
@@ -543,7 +681,7 @@ export default function CajaPage() {
         </Portal>
       )}
 
-      {/* Modal: Cerrar Turno */}
+      {/* Modal: Cerrar Día */}
       {mostrarCierre && turno && resumen && (
         <Portal>
           <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs sm:items-center sm:p-6">
@@ -556,10 +694,10 @@ export default function CajaPage() {
             <div className="mb-4 flex items-start justify-between">
               <div>
                 <h2 id="cierre-modal-titulo" className="section-title text-xl">
-                  Cerrar turno {turno.turno}
+                  Cerrar día (Turno {turno.turno})
                 </h2>
                 <p className="mt-1 text-xs text-muted tabular-nums">
-                  Efectivo esperado en cajón: <strong className="text-bone">{soles(resumen.efectivo_esperado)}</strong>
+                  Plata esperada en cajón: <strong className="text-bone">{soles(resumen.efectivo_esperado)}</strong>
                 </p>
               </div>
               <button
@@ -575,7 +713,7 @@ export default function CajaPage() {
             <form onSubmit={handleCerrarTurno} className="space-y-4">
               <div>
                 <label htmlFor="efectivo-real" className="label">
-                  Efectivo físico contado (S/)
+                  ¿Cuánta plata contaste en el cajón? (S/)
                 </label>
                 <input
                   id="efectivo-real"
@@ -632,7 +770,7 @@ export default function CajaPage() {
                 </button>
                 <button type="submit" disabled={cerrando} className="btn btn-primary">
                   {cerrando && <Loader2 size={16} strokeWidth={1.5} className="animate-spin" />}
-                  Confirmar cierre
+                  Confirmar cierre del día
                 </button>
               </div>
             </form>

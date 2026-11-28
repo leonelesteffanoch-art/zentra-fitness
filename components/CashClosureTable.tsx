@@ -38,7 +38,7 @@ export function CashSummaryStrip({ turno, resumen }: SummaryProps) {
       <div className="flex items-center justify-between border-b border-line/70 pb-3">
         <div className="flex items-center gap-2">
           <Wallet size={16} className="text-brand" strokeWidth={1.75} />
-          <h2 className="section-title text-base">Arqueo · Turno {turno.turno}</h2>
+          <h2 className="section-title text-base">Resumen · Turno {turno.turno}</h2>
         </div>
         <span className="rounded bg-surface-2 px-2 py-0.5 font-mono text-xs text-muted">
           {formatearFechaDMY(turno.fecha)}
@@ -49,7 +49,7 @@ export function CashSummaryStrip({ turno, resumen }: SummaryProps) {
       <div className="rounded-md border border-brand/25 bg-gradient-to-br from-surface-2 to-ink p-4">
         <div className="flex items-center justify-between">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-            Efectivo esperado en cajón
+            Plata en cajón (Efectivo)
           </p>
           <span className="rounded bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand">
             EN VIVO
@@ -60,19 +60,19 @@ export function CashSummaryStrip({ turno, resumen }: SummaryProps) {
         </p>
         <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-line/70 pt-3 text-xs tabular-nums">
           <div>
-            <dt className="text-[11px] text-muted">Fondo inicial</dt>
+            <dt className="text-[11px] text-muted">Sencillo inicial</dt>
             <dd className="mt-0.5 font-mono font-semibold text-bone">
               {soles(resumen.fondo_inicial)}
             </dd>
           </div>
           <div>
-            <dt className="text-[11px] text-muted">+ Ingresos efec.</dt>
+            <dt className="text-[11px] text-muted">+ Entró en efectivo</dt>
             <dd className="mt-0.5 font-mono font-semibold text-ok">
               {soles(resumen.ingresos_efectivo)}
             </dd>
           </div>
           <div>
-            <dt className="text-[11px] text-muted">− Egresos efec.</dt>
+            <dt className="text-[11px] text-muted">− Gastos en efectivo</dt>
             <dd className="mt-0.5 font-mono font-semibold text-bad">
               {soles(resumen.egresos_efectivo)}
             </dd>
@@ -152,11 +152,11 @@ export function CashSummaryStrip({ turno, resumen }: SummaryProps) {
           <dd className="font-mono font-semibold text-bone">{soles(resumen.ingresos_tarjeta)}</dd>
         </div>
         <div className="col-span-2 flex items-center justify-between border-t border-line/60 pt-2 text-xs">
-          <dt className="text-muted">Total egresos del turno</dt>
+          <dt className="text-muted">Gastos y retiros</dt>
           <dd className="font-mono font-semibold text-bad">− {soles(resumen.total_egresos)}</dd>
         </div>
         <div className="col-span-2 flex items-baseline justify-between rounded bg-ink/60 px-3 py-2 text-sm">
-          <dt className="font-medium text-muted">Total vendido</dt>
+          <dt className="font-medium text-muted">Total vendido hoy</dt>
           <dd className="font-mono text-base font-bold text-bone">{soles(resumen.total_ingresos)}</dd>
         </div>
       </dl>
@@ -210,7 +210,7 @@ export function CashClosureTable({ movimientos, onAnular }: TableProps) {
     <section aria-label="Movimientos del turno" className="panel-card space-y-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="section-title text-lg">Movimientos del turno</h2>
+          <h2 className="section-title text-lg">Cobros y gastos de hoy</h2>
           <p className="text-xs text-muted tabular-nums">
             Mostrando {movimientosFiltrados.length} de {movimientos.length} operaciones registradas
           </p>
@@ -242,8 +242,8 @@ export function CashClosureTable({ movimientos, onAnular }: TableProps) {
             {(
               [
                 { id: 'todos', label: 'Todos' },
-                { id: 'ingresos', label: 'Ingresos' },
-                { id: 'egresos', label: 'Egresos' },
+                { id: 'ingresos', label: 'Cobros' },
+                { id: 'egresos', label: 'Gastos' },
                 { id: 'efectivo', label: 'Efectivo' },
                 { id: 'digital', label: 'Digital' },
               ] as { id: FiltroMov; label: string }[]
@@ -268,7 +268,7 @@ export function CashClosureTable({ movimientos, onAnular }: TableProps) {
       {movimientosFiltrados.length === 0 ? (
         <p className="rounded-md border border-line/60 bg-ink/40 px-4 py-8 text-center text-sm text-muted">
           {movimientos.length === 0
-            ? 'Aún no hay cobros ni egresos en este turno.'
+            ? 'Aún no hay cobros ni gastos registrados hoy.'
             : 'Ningún movimiento coincide con el filtro seleccionado.'}
         </p>
       ) : (
@@ -308,7 +308,7 @@ export function CashClosureTable({ movimientos, onAnular }: TableProps) {
                             : 'bg-bad/15 text-bad ring-1 ring-bad/30'
                         }`}
                       >
-                        {m.tipo === 'INGRESO' ? 'Ingreso' : 'Egreso'}
+                        {m.tipo === 'INGRESO' ? 'Cobro' : 'Gasto'}
                       </span>
                     </td>
                     <td className="px-4 py-2.5">

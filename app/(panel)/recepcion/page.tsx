@@ -4,18 +4,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Activity,
-  AlertTriangle,
   BarChart2,
   Check,
   Clock,
   LogIn,
   UserPlus,
   Wallet,
+  X,
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { SearchBar } from '@/components/SearchBar';
 import { MemberStatusCard } from '@/components/MemberStatusCard';
-import { MemberFormModal } from '@/components/MemberFormModal';
+import { MemberFormModal, type BorradorNuevoSocio } from '@/components/MemberFormModal';
 import { EditMembershipModal } from '@/components/EditMembershipModal';
 import { QuickPaymentModal, type ModoCobro } from '@/components/QuickPaymentModal';
 import { ToastBanner } from '@/components/ToastBanner';
@@ -47,6 +47,8 @@ const FRANJAS_HORARIAS = [
   { h: 20, label: '20:00' },
   { h: 22, label: '22:00' },
 ];
+
+const STORAGE_BORRADOR_KEY = 'zentra_borrador_nuevo_socio';
 
 function formatearHoraCorta(isoHora: string): string {
   try {
@@ -93,7 +95,41 @@ export default function RecepcionPage() {
   const [cobro, setCobro] = useState<ModoCobro | null>(null);
   const [editandoMembresiaId, setEditandoMembresiaId] = useState<string | null>(null);
   const [modalSocio, setModalSocio] = useState<'nuevo' | 'editar' | null>(null);
+  const [borradorNuevoSocio, setBorradorNuevoSocio] = useState<BorradorNuevoSocio | null>(null);
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      try {
+        const raw = sessionStorage.getItem(STORAGE_BORRADOR_KEY);
+        if (raw) {
+          setBorradorNuevoSocio(JSON.parse(raw) as BorradorNuevoSocio);
+        }
+      } catch {
+        // silencioso
+      }
+    }, 0);
+    return () => clearTimeout(id);
+  }, []);
+
+  const guardarBorrador = useCallback((b: BorradorNuevoSocio) => {
+    setBorradorNuevoSocio(b);
+    try {
+      sessionStorage.setItem(STORAGE_BORRADOR_KEY, JSON.stringify(b));
+    } catch {
+      // silencioso
+    }
+    setModalSocio(null);
+  }, []);
+
+  const descartarBorrador = useCallback(() => {
+    setBorradorNuevoSocio(null);
+    try {
+      sessionStorage.removeItem(STORAGE_BORRADOR_KEY);
+    } catch {
+      // silencioso
+    }
+  }, []);
 
   useEffect(() => {
     const actualizarHora = () => {
@@ -231,7 +267,11 @@ export default function RecepcionPage() {
     const dni = seleccionado?.dni;
     setCobro(null);
     setAviso({ tipo: 'ok', texto: mensaje });
-    if (!gymId || !dni) return;
+    if (!gymId) return;
+    if (!hayTurno) {
+      turnoAbierto(gymId).then(setTurnoActual).catch(() => {});
+    }
+    if (!dni) return;
     const [actualizado] = await buscarSocios(gymId, dni);
     if (actualizado) {
       await seleccionarSocioConAsistencias(actualizado);
@@ -300,10 +340,16 @@ export default function RecepcionPage() {
           <button
             type="button"
             onClick={() => setModalSocio('nuevo')}
-            className="btn btn-primary !min-h-10"
+            className="btn btn-primary relative !min-h-10"
           >
             <UserPlus size={16} strokeWidth={1.75} />
-            Nuevo socio
+            {borradorNuevoSocio ? 'Continuar borrador' : 'Nuevo socio'}
+            {borradorNuevoSocio && (
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full bg-ink ring-2 ring-ink/30"
+              />
+            )}
           </button>
         </div>
       </div>
@@ -544,12 +590,16 @@ export default function RecepcionPage() {
               </div>
             ) : (
               <div className="mt-1">
-                <p className="flex items-center gap-1.5 text-sm font-bold text-warn">
-                  <AlertTriangle size={14} /> Caja cerrada
+                <p className="flex items-center gap-1.5 text-sm font-bold text-bone">
+                  <span className="h-2 w-2 rounded-full bg-ok/80" />
+                  Caja lista
                 </p>
-                <Link href="/caja" className="mt-0.5 inline-block text-[11px] text-brand underline">
-                  Abrir turno para cobrar →
-                </Link>
+                <p className="mt-0.5 text-[11px] text-muted">
+                  Se inicia sola al primer cobro ·{' '}
+                  <Link href="/caja" className="text-brand underline">
+                    Ir a vender →
+                  </Link>
+                </p>
               </div>
             )}
           </div>
@@ -557,7 +607,7 @@ export default function RecepcionPage() {
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md ring-1 ${
               hayTurno
                 ? 'bg-brand/15 text-brand ring-brand/30'
-                : 'bg-warn/15 text-warn ring-warn/30'
+                : 'bg-surface-2 text-bone ring-line'
             }`}
           >
             <Wallet size={20} strokeWidth={1.75} />
@@ -733,9 +783,15 @@ export default function RecepcionPage() {
           hayTurno={hayTurno}
           permitirIngresoHoy
           socioEditar={modalSocio === 'editar' ? seleccionado : null}
-          onClose={() => setModalSocio(null)}
+          borradorInicial={modalSocio === 'nuevo' ? borradorNuevoSocio : null}
+          onApartar={modalSocio === 'nuevo' ? guardarBorrador : undefined}
+          onClose={() => {
+            if (modalSocio === 'nuevo') descartarBorrador();
+            setModalSocio(null);
+          }}
           onSaved={async (dniGuardado, esNuevo, resultado) => {
             const editado = seleccionado;
+            if (esNuevo) descartarBorrador();
             setModalSocio(null);
             if (!esNuevo && editado) {
               setAviso({ tipo: 'ok', texto: 'Datos del socio actualizados.' });
@@ -775,6 +831,9 @@ export default function RecepcionPage() {
             if (resultado?.ingresoRegistrado) {
               await cargarIngresosHoy();
               setYaIngreso(true);
+            }
+            if (!hayTurno) {
+              turnoAbierto(gymId).then(setTurnoActual).catch(() => {});
             }
             setAviso({
               tipo: 'ok',
@@ -818,6 +877,41 @@ export default function RecepcionPage() {
             }
           }}
         />
+      )}
+      {modalSocio !== 'nuevo' && borradorNuevoSocio !== null && (
+        <div
+          role="region"
+          aria-label="Borrador apartado"
+          className="fixed bottom-5 right-5 z-40 flex max-w-sm items-center gap-3 rounded-xl border-2 border-brand/80 bg-surface p-3.5 shadow-2xl"
+        >
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-brand">
+              Borrador apartado
+            </p>
+            <p className="truncate text-sm font-semibold text-bone">
+              {`${borradorNuevoSocio.nombres} ${borradorNuevoSocio.apellidos}`.trim() ||
+                (borradorNuevoSocio.dni
+                  ? `DNI ${borradorNuevoSocio.dni}`
+                  : 'Nuevo socio sin terminar')}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setModalSocio('nuevo')}
+            className="btn btn-primary !min-h-8 shrink-0 !px-3 text-xs"
+          >
+            Continuar
+          </button>
+          <button
+            type="button"
+            onClick={descartarBorrador}
+            className="btn btn-ghost !min-h-8 shrink-0 !px-1.5 text-muted hover:text-bad"
+            aria-label="Descartar borrador"
+            title="Descartar borrador"
+          >
+            <X size={16} strokeWidth={1.75} />
+          </button>
+        </div>
       )}
     </div>
   );

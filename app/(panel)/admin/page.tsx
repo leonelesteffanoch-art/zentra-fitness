@@ -259,8 +259,7 @@ export default function AdminPage() {
 
   const metodosDonut = [
     { label: 'Efectivo', value: kpis.porMetodo.Efectivo, color: '#22c55e' },
-    { label: 'Yape', value: kpis.porMetodo.Yape, color: '#a855f7' },
-    { label: 'Plin', value: kpis.porMetodo.Plin, color: '#38bdf8' },
+    { label: 'Yape / Plin', value: kpis.porMetodo.Yape + kpis.porMetodo.Plin, color: '#a855f7' },
     { label: 'Tarjeta', value: kpis.porMetodo.Tarjeta, color: '#ffc21a' },
   ];
 

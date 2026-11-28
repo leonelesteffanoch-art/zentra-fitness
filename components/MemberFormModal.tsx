@@ -1,8 +1,20 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { AlertTriangle, Check, Loader2, Plus, UserPlus, X } from 'lucide-react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  History,
+  Loader2,
+  LogIn,
+  Minimize2,
+  Plus,
+  UserPlus,
+  Wallet,
+  X,
+} from 'lucide-react';
 import { Portal } from '@/components/Portal';
+import { supabase } from '@/lib/supabase';
 import {
   capitalizarNombre,
   diffDiasISO,
@@ -20,6 +32,7 @@ import {
   type NuevoSocio,
 } from '@/services/sociosService';
 import { registrarAsistencia } from '@/services/asistenciasService';
+import { asegurarTurnoAbierto } from '@/services/cajaService';
 import type { MetodoPago, PagoInput, Plan, SocioEstado } from '@/types';
 
 export interface ResultadoGuardadoSocio {
@@ -28,26 +41,47 @@ export interface ResultadoGuardadoSocio {
   mensaje?: string;
 }
 
+type TipoCobro = 'completo' | 'adelanto' | 'dividido';
+
+interface LineaPago {
+  metodo: MetodoPago;
+  monto: string;
+}
+
+export interface BorradorNuevoSocio {
+  dni: string;
+  nombres: string;
+  apellidos: string;
+  telefono: string;
+  incluirMembresia: boolean;
+  planId: string | null;
+  fechaInicio: string;
+  fechaFinCustom: string;
+  cobroHoy: boolean;
+  saldoAnterior: string;
+  tipoCobro: TipoCobro;
+  metodoUnico: MetodoPago;
+  montoAdelanto: string;
+  lineas: LineaPago[];
+  registrarIngresoHoy: boolean;
+  socioCreadoId: string | null;
+}
+
 interface Props {
   gymId: string;
   userId: string;
   hayTurno?: boolean;
   permitirIngresoHoy?: boolean;
   socioEditar?: SocioEstado | null;
+  borradorInicial?: BorradorNuevoSocio | null;
   valoresIniciales?: {
     nombres?: string;
     apellidos?: string;
     telefono?: string;
   };
   onClose: () => void;
+  onApartar?: (borrador: BorradorNuevoSocio) => void;
   onSaved: (dni: string, esNuevo: boolean, resultado?: ResultadoGuardadoSocio) => void;
-}
-
-type TipoCobro = 'completo' | 'adelanto' | 'dividido';
-
-interface LineaPago {
-  metodo: MetodoPago;
-  monto: string;
 }
 
 const METODOS: MetodoPago[] = ['Efectivo', 'Yape', 'Plin', 'Tarjeta'];
@@ -58,42 +92,118 @@ export function MemberFormModal({
   hayTurno = false,
   permitirIngresoHoy = false,
   socioEditar,
+  borradorInicial,
   valoresIniciales,
   onClose,
+  onApartar,
   onSaved,
 }: Props) {
   const esEdicion = Boolean(socioEditar);
+  const borrador = !esEdicion ? borradorInicial ?? null : null;
 
-  const [dni, setDni] = useState(socioEditar?.dni ?? '');
-  const [nombres, setNombres] = useState(socioEditar?.nombres ?? valoresIniciales?.nombres ?? '');
+  const [dni, setDni] = useState(socioEditar?.dni ?? borrador?.dni ?? '');
+  const [nombres, setNombres] = useState(
+    socioEditar?.nombres ?? borrador?.nombres ?? valoresIniciales?.nombres ?? ''
+  );
   const [apellidos, setApellidos] = useState(
-    socioEditar?.apellidos ?? valoresIniciales?.apellidos ?? ''
+    socioEditar?.apellidos ?? borrador?.apellidos ?? valoresIniciales?.apellidos ?? ''
   );
   const [telefono, setTelefono] = useState(
-    socioEditar?.telefono ?? valoresIniciales?.telefono ?? ''
+    socioEditar?.telefono ?? borrador?.telefono ?? valoresIniciales?.telefono ?? ''
   );
 
   // Estado para asignación inmediata de membresía al crear nuevo socio
-  const [incluirMembresia, setIncluirMembresia] = useState(!esEdicion);
+  const [incluirMembresia, setIncluirMembresia] = useState(
+    esEdicion ? false : (borrador?.incluirMembresia ?? true)
+  );
   const [planes, setPlanes] = useState<Plan[]>([]);
   const [cargandoPlanes, setCargandoPlanes] = useState(!esEdicion);
-  const [planId, setPlanId] = useState<string | null>(null);
-  const [fechaInicio, setFechaInicio] = useState(hoyLima);
-  const [tipoCobro, setTipoCobro] = useState<TipoCobro>('completo');
-  const [metodoUnico, setMetodoUnico] = useState<MetodoPago>('Efectivo');
-  const [montoAdelanto, setMontoAdelanto] = useState('');
-  const [lineas, setLineas] = useState<LineaPago[]>([{ metodo: 'Efectivo', monto: '' }]);
-  const [registrarIngresoHoy, setRegistrarIngresoHoy] = useState(Boolean(permitirIngresoHoy));
-  const [socioCreadoId, setSocioCreadoId] = useState<string | null>(null);
+  const [planId, setPlanId] = useState<string | null>(borrador?.planId ?? null);
+  const [fechaInicio, setFechaInicio] = useState(borrador?.fechaInicio ?? hoyLima());
+  const [fechaFinCustom, setFechaFinCustom] = useState(borrador?.fechaFinCustom ?? '');
+  const [cobroHoy, setCobroHoy] = useState(borrador?.cobroHoy ?? true);
+  const [saldoAnterior, setSaldoAnterior] = useState(borrador?.saldoAnterior ?? '0');
+  const [tipoCobro, setTipoCobro] = useState<TipoCobro>(borrador?.tipoCobro ?? 'completo');
+  const [metodoUnico, setMetodoUnico] = useState<MetodoPago>(borrador?.metodoUnico ?? 'Efectivo');
+  const [montoAdelanto, setMontoAdelanto] = useState(borrador?.montoAdelanto ?? '');
+  const [lineas, setLineas] = useState<LineaPago[]>(
+    borrador?.lineas?.length ? borrador.lineas : [{ metodo: 'Efectivo', monto: '' }]
+  );
+  const [registrarIngresoHoy, setRegistrarIngresoHoy] = useState(
+    borrador?.registrarIngresoHoy ?? Boolean(permitirIngresoHoy)
+  );
+  const [socioCreadoId, setSocioCreadoId] = useState<string | null>(
+    borrador?.socioCreadoId ?? null
+  );
 
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const hayDatosEscritos =
+    !esEdicion &&
+    Boolean(
+      dni.trim() ||
+        nombres.trim() ||
+        apellidos.trim() ||
+        telefono.trim() ||
+        planId ||
+        socioCreadoId
+    );
+
+  const construirBorrador = useCallback(
+    (): BorradorNuevoSocio => ({
+      dni,
+      nombres,
+      apellidos,
+      telefono,
+      incluirMembresia,
+      planId,
+      fechaInicio,
+      fechaFinCustom,
+      cobroHoy,
+      saldoAnterior,
+      tipoCobro,
+      metodoUnico,
+      montoAdelanto,
+      lineas,
+      registrarIngresoHoy,
+      socioCreadoId,
+    }),
+    [
+      dni,
+      nombres,
+      apellidos,
+      telefono,
+      incluirMembresia,
+      planId,
+      fechaInicio,
+      fechaFinCustom,
+      cobroHoy,
+      saldoAnterior,
+      tipoCobro,
+      metodoUnico,
+      montoAdelanto,
+      lineas,
+      registrarIngresoHoy,
+      socioCreadoId,
+    ]
+  );
+
+  const cerrarOApartar = useCallback(() => {
+    if (!esEdicion && onApartar && hayDatosEscritos) {
+      onApartar(construirBorrador());
+      return;
+    }
+    onClose();
+  }, [esEdicion, onApartar, hayDatosEscritos, construirBorrador, onClose]);
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cerrarOApartar();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [cerrarOApartar]);
 
   useEffect(() => {
     if (esEdicion) return;
@@ -104,12 +214,15 @@ export function MemberFormModal({
   }, [esEdicion, gymId]);
 
   const plan = planes.find((p) => p.id === planId) ?? null;
-  const fechaFin = plan && fechaInicio ? sumarDias(fechaInicio, plan.duracion_dias) : '';
-  const diasVigencia = fechaFin ? diffDiasISO(fechaFin) : null;
+  const fechaFinCalculada = plan && fechaInicio ? sumarDias(fechaInicio, plan.duracion_dias) : '';
+  const fechaFinEfectiva = !cobroHoy && fechaFinCustom ? fechaFinCustom : fechaFinCalculada;
+  const diasVigencia = fechaFinEfectiva ? diffDiasISO(fechaFinEfectiva) : null;
   const total = plan?.precio ?? 0;
 
+  const saldoAnteriorNum = Math.round(Math.max(0, Number(saldoAnterior) || 0) * 100) / 100;
+
   const pagado =
-    !incluirMembresia || !plan
+    !incluirMembresia || !plan || !cobroHoy
       ? 0
       : tipoCobro === 'completo'
       ? total
@@ -118,8 +231,9 @@ export function MemberFormModal({
       : Math.round(lineas.reduce((acc, l) => acc + Math.max(0, Number(l.monto) || 0), 0) * 100) /
         100;
 
-  const pendiente = Math.max(0, Math.round((total - pagado) * 100) / 100);
-  const sinTurnoParaCobrar = !esEdicion && incluirMembresia && Boolean(plan) && pagado > 0 && !hayTurno;
+  const pendiente = !cobroHoy
+    ? saldoAnteriorNum
+    : Math.max(0, Math.round((total - pagado) * 100) / 100);
   const layoutAmplio = !esEdicion && incluirMembresia;
 
   function actualizarLinea(i: number, cambio: Partial<LineaPago>) {
@@ -153,15 +267,20 @@ export function MemberFormModal({
         setError('Ingresa la fecha de inicio');
         return;
       }
-      if (pagado > total) {
-        setError('El monto ingresado supera el precio del plan');
-        return;
-      }
-      if (pagado > 0 && !hayTurno) {
-        setError(
-          'Abre un turno en Caja y ventas para registrar cobros, o usa "Con deuda / Adelanto" con S/ 0 hoy'
-        );
-        return;
+      if (!cobroHoy) {
+        if (!fechaFinEfectiva || fechaFinEfectiva < fechaInicio) {
+          setError('La fecha de vencimiento no puede ser anterior a la de inicio');
+          return;
+        }
+        if ((Number(saldoAnterior) || 0) < 0) {
+          setError('El saldo pendiente no puede ser negativo');
+          return;
+        }
+      } else {
+        if (pagado > total) {
+          setError('El monto ingresado supera el precio del plan');
+          return;
+        }
       }
     }
 
@@ -202,6 +321,51 @@ export function MemberFormModal({
         return;
       }
 
+      if (!cobroHoy) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData.session?.access_token;
+        if (!token) throw new Error('Sesión expirada. Vuelve a iniciar sesión.');
+
+        const res = await fetch('/api/socios/migrar', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            modo: 'individual',
+            socioId: idSocio,
+            planId: plan.id,
+            fechaInicio,
+            fechaFin: fechaFinEfectiva,
+            saldoPendiente: saldoAnteriorNum,
+          }),
+        });
+        const data = (await res.json()) as { error?: string };
+        if (!res.ok) throw new Error(data.error ?? 'No se pudo guardar la membresía histórica');
+
+        let ingresoRegistrado = false;
+        if (permitirIngresoHoy && registrarIngresoHoy) {
+          try {
+            await registrarAsistencia(idSocio);
+            ingresoRegistrado = true;
+          } catch {
+            // Si falla la asistencia, no invalidar la inscripción ya guardada
+          }
+        }
+
+        const detalleSaldo =
+          saldoAnteriorNum > 0 ? ` Saldo pendiente: ${soles(saldoAnteriorNum)}.` : '';
+        const detalleIngreso = ingresoRegistrado ? ' Ingreso de hoy registrado.' : '';
+
+        onSaved(dniLimpio, true, {
+          conMembresia: true,
+          ingresoRegistrado,
+          mensaje: `Socio registrado con ${plan.nombre} (sin afectar caja de hoy).${detalleSaldo}${detalleIngreso}`,
+        });
+        return;
+      }
+
       let pagos: PagoInput[] = [];
       if (tipoCobro === 'completo' && total > 0) {
         pagos = [{ metodo: metodoUnico, monto: total }];
@@ -211,6 +375,10 @@ export function MemberFormModal({
         pagos = lineas
           .filter((l) => Number(l.monto) > 0)
           .map((l) => ({ metodo: l.metodo, monto: Number(l.monto) }));
+      }
+
+      if (pagado > 0 && !hayTurno) {
+        await asegurarTurnoAbierto(gymId);
       }
 
       await registrarMembresia(idSocio, plan.id, fechaInicio, pagos);
@@ -248,6 +416,8 @@ export function MemberFormModal({
 
   const textoBotonCrear = !incluirMembresia
     ? 'Registrar solo datos'
+    : !cobroHoy
+    ? 'Guardar socio (sin caja)'
     : pagado === 0
     ? 'Registrar socio a cuenta'
     : pendiente > 0
@@ -281,7 +451,7 @@ export function MemberFormModal({
               )}
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 sm:gap-3">
               {!esEdicion && (
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-line/80 bg-surface-2/60 px-3 py-1.5 text-xs font-medium text-bone hover:border-brand/50">
                   <input
@@ -296,7 +466,23 @@ export function MemberFormModal({
                   Asignar plan ahora
                 </label>
               )}
-              <button onClick={onClose} className="btn btn-ghost !min-h-8 !px-2" aria-label="Cerrar">
+              {!esEdicion && onApartar && (
+                <button
+                  type="button"
+                  onClick={() => onApartar(construirBorrador())}
+                  title="Deja este registro a un lado para atender ingresos sin perder lo escrito"
+                  className="btn btn-secondary !min-h-8 !px-2.5 text-xs"
+                >
+                  <Minimize2 size={14} strokeWidth={1.75} />
+                  Apartar
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={cerrarOApartar}
+                className="btn btn-ghost !min-h-8 !px-2"
+                aria-label="Cerrar"
+              >
                 <X size={18} strokeWidth={1.5} />
               </button>
             </div>
@@ -401,9 +587,15 @@ export function MemberFormModal({
                         </dd>
                       </div>
                       <div className="text-center">
-                        <dt className="text-[11px] text-muted">Abona hoy</dt>
-                        <dd className="font-mono font-bold text-bone tabular-nums">
-                          {soles(pagado)}
+                        <dt className="text-[11px] text-muted">
+                          {cobroHoy ? 'Abona hoy' : 'Caja hoy'}
+                        </dt>
+                        <dd
+                          className={`font-mono font-bold tabular-nums ${
+                            cobroHoy ? 'text-bone' : 'text-muted'
+                          }`}
+                        >
+                          {cobroHoy ? soles(pagado) : 'S/ 0.00'}
                         </dd>
                       </div>
                       <div className="text-right">
@@ -420,25 +612,48 @@ export function MemberFormModal({
                   </div>
 
                   {permitirIngresoHoy && (
-                    <label className="flex cursor-pointer items-center gap-2.5 rounded-md border border-line/70 bg-surface-2/40 px-3 py-2 text-xs text-bone">
-                      <input
-                        type="checkbox"
-                        checked={registrarIngresoHoy}
-                        onChange={(e) => setRegistrarIngresoHoy(e.target.checked)}
-                        className="h-4 w-4 accent-brand"
-                      />
-                      <span>Registrar ingreso de hoy automáticamente</span>
-                    </label>
-                  )}
-
-                  {sinTurnoParaCobrar && (
-                    <div className="flex items-start gap-2 rounded-md border-l-4 border-warn bg-warn/10 px-3 py-2 text-xs text-warn">
-                      <AlertTriangle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-                      <p className="text-bone/90">
-                        <strong className="text-warn">Caja cerrada:</strong> abre un turno para cobrar hoy o usa{' '}
-                        <strong>Con deuda / Adelanto</strong> con S/ 0.
-                      </p>
-                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={registrarIngresoHoy}
+                      onClick={() => setRegistrarIngresoHoy((v) => !v)}
+                      className={`flex w-full items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors ${
+                        registrarIngresoHoy
+                          ? 'border-2 border-ok/70 bg-ok/15'
+                          : 'border border-line bg-surface-2/60 hover:border-line/90'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <span
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${
+                            registrarIngresoHoy
+                              ? 'bg-ok text-[#052e16]'
+                              : 'bg-surface text-muted ring-1 ring-line'
+                          }`}
+                        >
+                          <LogIn size={16} strokeWidth={2} />
+                        </span>
+                        <span>
+                          <span className="block text-xs font-bold text-bone">
+                            Marcar ingreso de hoy
+                          </span>
+                          <span className="block text-[11px] text-muted">
+                            {registrarIngresoHoy
+                              ? 'Quedará registrado como presente al guardar'
+                              : 'Actívalo si está entrando a entrenar ahora'}
+                          </span>
+                        </span>
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide ${
+                          registrarIngresoHoy
+                            ? 'bg-ok text-[#052e16]'
+                            : 'bg-surface text-muted ring-1 ring-line'
+                        }`}
+                      >
+                        {registrarIngresoHoy ? 'SÍ' : 'NO'}
+                      </span>
+                    </button>
                   )}
                 </div>
 
@@ -464,6 +679,9 @@ export function MemberFormModal({
                               type="button"
                               onClick={() => {
                                 setPlanId(p.id);
+                                if (fechaInicio) {
+                                  setFechaFinCustom(sumarDias(fechaInicio, p.duracion_dias));
+                                }
                                 if (
                                   tipoCobro === 'dividido' &&
                                   lineas.length === 1 &&
@@ -506,16 +724,22 @@ export function MemberFormModal({
                         id="nuevo-fecha-inicio"
                         type="date"
                         value={fechaInicio}
-                        onChange={(e) => setFechaInicio(e.target.value)}
+                        onChange={(e) => {
+                          const nuevaIni = e.target.value;
+                          setFechaInicio(nuevaIni);
+                          if (plan && nuevaIni) {
+                            setFechaFinCustom(sumarDias(nuevaIni, plan.duracion_dias));
+                          }
+                        }}
                         className="field !min-h-9 !py-1.5 font-mono"
                       />
                     </div>
                     <div className="rounded-md border border-line/70 bg-surface-2/50 px-3 py-2 text-xs">
-                      {plan && fechaFin ? (
+                      {plan && fechaFinEfectiva ? (
                         <>
                           <span className="text-muted">Vence: </span>
                           <strong className="font-mono text-bone">
-                            {formatearFechaDMY(fechaFin)}
+                            {formatearFechaDMY(fechaFinEfectiva)}
                           </strong>
                           {diasVigencia !== null && (
                             <span
@@ -537,161 +761,272 @@ export function MemberFormModal({
                     </div>
                   </div>
 
-                  <fieldset>
-                    <legend className="label">Forma de cobro</legend>
-                    <div className="grid grid-cols-3 gap-2">
-                      {(
-                        [
-                          { id: 'completo', label: 'Pago completo' },
-                          { id: 'adelanto', label: 'Con deuda / Adelanto' },
-                          { id: 'dividido', label: 'Pago dividido' },
-                        ] as Array<{ id: TipoCobro; label: string }>
-                      ).map((op) => (
-                        <button
-                          key={op.id}
-                          type="button"
-                          onClick={() => setTipoCobro(op.id)}
-                          aria-pressed={tipoCobro === op.id}
-                          className={`btn btn-secondary !min-h-9 !px-2 text-xs ${
-                            tipoCobro === op.id ? '!border-brand !bg-brand/15 !text-brand' : ''
-                          }`}
-                        >
-                          {op.label}
-                        </button>
-                      ))}
+                  {/* Pregunta simple: ¿Pagó hoy o ya pagó antes? */}
+                  <fieldset className="space-y-2">
+                    <legend className="label">¿Cuándo realizó el pago?</legend>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        aria-pressed={cobroHoy}
+                        onClick={() => {
+                          setCobroHoy(true);
+                          setError(null);
+                        }}
+                        className={`btn btn-secondary !h-auto flex-col items-start gap-0.5 !px-3 !py-2 text-left ${
+                          cobroHoy ? '!border-brand !bg-brand/15 !text-brand' : ''
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5 text-xs font-bold">
+                          <Wallet size={14} strokeWidth={1.75} />
+                          Pagó hoy
+                        </span>
+                        <span className="text-[11px] font-normal text-muted">
+                          Suma a la caja de hoy
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-pressed={!cobroHoy}
+                        onClick={() => {
+                          setCobroHoy(false);
+                          setError(null);
+                          if (plan && fechaInicio && !fechaFinCustom) {
+                            setFechaFinCustom(sumarDias(fechaInicio, plan.duracion_dias));
+                          }
+                        }}
+                        className={`btn btn-secondary !h-auto flex-col items-start gap-0.5 !px-3 !py-2 text-left ${
+                          !cobroHoy ? '!border-warn !bg-warn/15 !text-warn' : ''
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5 text-xs font-bold">
+                          <History size={14} strokeWidth={1.75} />
+                          Ya pagó antes
+                        </span>
+                        <span className="text-[11px] font-normal text-muted">
+                          Solo cargar, sin caja
+                        </span>
+                      </button>
                     </div>
+
+                    {cobroHoy && fechaInicio && fechaInicio < hoyLima() && (
+                      <p className="rounded border-l-2 border-warn bg-warn/10 px-2.5 py-1.5 text-[11px] text-bone/90">
+                        La fecha de inicio es anterior a hoy. Si ese dinero ya entró otro día, elige{' '}
+                        <strong className="text-warn">Ya pagó antes</strong>.
+                      </p>
+                    )}
                   </fieldset>
 
-                  {tipoCobro === 'completo' && (
-                    <fieldset>
-                      <legend className="label">Método de pago</legend>
-                      <div className="grid grid-cols-4 gap-2">
-                        {METODOS.map((m) => (
-                          <button
-                            key={m}
-                            type="button"
-                            onClick={() => setMetodoUnico(m)}
-                            aria-pressed={metodoUnico === m}
-                            className={`btn btn-secondary !min-h-9 text-xs ${
-                              metodoUnico === m ? '!border-brand !bg-brand/15 !text-brand' : ''
-                            }`}
-                          >
-                            {m}
-                          </button>
-                        ))}
-                      </div>
-                    </fieldset>
-                  )}
-
-                  {tipoCobro === 'adelanto' && (
-                    <div className="space-y-2.5 rounded-md border border-line/80 bg-surface-2/40 p-3">
-                      <div className="flex flex-wrap items-end gap-2">
-                        <div className="flex-1">
-                          <label htmlFor="nuevo-adelanto" className="label">
-                            ¿Cuánto abona hoy? (S/)
+                  {!cobroHoy ? (
+                    <div className="space-y-3 rounded-md border border-warn/40 bg-warn/5 p-3.5">
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <label htmlFor="nuevo-fecha-fin-custom" className="label">
+                            Fecha de vencimiento (editable)
                           </label>
                           <input
-                            id="nuevo-adelanto"
-                            type="number"
-                            inputMode="decimal"
-                            min="0"
-                            step="0.50"
-                            placeholder="0.00"
-                            value={montoAdelanto}
-                            onChange={(e) => setMontoAdelanto(e.target.value)}
-                            className="field !min-h-9 !py-1.5 tabular-nums"
+                            id="nuevo-fecha-fin-custom"
+                            type="date"
+                            value={fechaFinCustom || fechaFinCalculada}
+                            onChange={(e) => setFechaFinCustom(e.target.value)}
+                            className="field !min-h-9 !py-1.5 font-mono"
                           />
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setMontoAdelanto('0')}
-                          className={`btn btn-secondary !min-h-9 text-xs ${
-                            montoAdelanto === '0' || montoAdelanto === ''
-                              ? '!border-warn/60 !bg-warn/10 !text-warn'
-                              : ''
-                          }`}
-                        >
-                          S/ 0 (todo a cuenta)
-                        </button>
-                      </div>
 
-                      {(Number(montoAdelanto) || 0) > 0 && (
-                        <div className="grid grid-cols-4 gap-2">
-                          {METODOS.map((m) => (
+                        <div>
+                          <label htmlFor="nuevo-saldo-anterior" className="label">
+                            ¿Aún debe algo? (S/)
+                          </label>
+                          <div className="flex gap-1.5">
+                            <input
+                              id="nuevo-saldo-anterior"
+                              type="number"
+                              inputMode="decimal"
+                              min="0"
+                              step="0.50"
+                              placeholder="0.00"
+                              value={saldoAnterior}
+                              onChange={(e) => setSaldoAnterior(e.target.value)}
+                              className="field !min-h-9 !py-1.5 tabular-nums"
+                            />
                             <button
-                              key={m}
                               type="button"
-                              onClick={() => setMetodoUnico(m)}
-                              aria-pressed={metodoUnico === m}
-                              className={`btn btn-secondary !min-h-8 text-xs ${
-                                metodoUnico === m ? '!border-brand !bg-brand/15 !text-brand' : ''
+                              onClick={() => setSaldoAnterior('0')}
+                              className={`btn btn-secondary shrink-0 !min-h-9 !px-2.5 text-[11px] ${
+                                saldoAnteriorNum === 0
+                                  ? '!border-ok/60 !bg-ok/10 !text-ok'
+                                  : ''
                               }`}
                             >
-                              {m}
+                              S/ 0 (Pagado completo)
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <p className="text-[11px] text-muted">
+                        Se guardará su membresía con estas fechas sin sumar dinero a la caja de hoy.
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <fieldset>
+                        <legend className="label">Forma de cobro</legend>
+                        <div className="grid grid-cols-3 gap-2">
+                          {(
+                            [
+                              { id: 'completo', label: 'Pago completo' },
+                              { id: 'adelanto', label: 'Con deuda / Adelanto' },
+                              { id: 'dividido', label: 'Pago dividido' },
+                            ] as Array<{ id: TipoCobro; label: string }>
+                          ).map((op) => (
+                            <button
+                              key={op.id}
+                              type="button"
+                              onClick={() => setTipoCobro(op.id)}
+                              aria-pressed={tipoCobro === op.id}
+                              className={`btn btn-secondary !min-h-9 !px-2 text-xs ${
+                                tipoCobro === op.id ? '!border-brand !bg-brand/15 !text-brand' : ''
+                              }`}
+                            >
+                              {op.label}
                             </button>
                           ))}
                         </div>
-                      )}
-                    </div>
-                  )}
+                      </fieldset>
 
-                  {tipoCobro === 'dividido' && (
-                    <fieldset className="space-y-2 rounded-md border border-line/80 bg-surface-2/40 p-3">
-                      <legend className="label">Detalle por método (puedes dejar saldo pendiente)</legend>
-                      {lineas.map((l, i) => (
-                        <div key={i} className="flex gap-2">
-                          <select
-                            aria-label={`Método de pago ${i + 1}`}
-                            value={l.metodo}
-                            onChange={(e) =>
-                              actualizarLinea(i, { metodo: e.target.value as MetodoPago })
-                            }
-                            className="field !min-h-9 !w-32 !py-1.5"
-                          >
+                      {tipoCobro === 'completo' && (
+                        <fieldset>
+                          <legend className="label">Método de pago</legend>
+                          <div className="grid grid-cols-4 gap-2">
                             {METODOS.map((m) => (
-                              <option key={m}>{m}</option>
+                              <button
+                                key={m}
+                                type="button"
+                                onClick={() => setMetodoUnico(m)}
+                                aria-pressed={metodoUnico === m}
+                                className={`btn btn-secondary !min-h-9 text-xs ${
+                                  metodoUnico === m ? '!border-brand !bg-brand/15 !text-brand' : ''
+                                }`}
+                              >
+                                {m}
+                              </button>
                             ))}
-                          </select>
-                          <input
-                            aria-label={`Monto ${i + 1}`}
-                            type="number"
-                            inputMode="decimal"
-                            min="0"
-                            step="0.50"
-                            placeholder="0.00"
-                            value={l.monto}
-                            onChange={(e) => actualizarLinea(i, { monto: e.target.value })}
-                            className="field !min-h-9 !py-1.5 tabular-nums"
-                          />
-                          {lineas.length > 1 && (
+                          </div>
+                        </fieldset>
+                      )}
+
+                      {tipoCobro === 'adelanto' && (
+                        <div className="space-y-2.5 rounded-md border border-line/80 bg-surface-2/40 p-3">
+                          <div className="flex flex-wrap items-end gap-2">
+                            <div className="flex-1">
+                              <label htmlFor="nuevo-adelanto" className="label">
+                                ¿Cuánto abona hoy? (S/)
+                              </label>
+                              <input
+                                id="nuevo-adelanto"
+                                type="number"
+                                inputMode="decimal"
+                                min="0"
+                                step="0.50"
+                                placeholder="0.00"
+                                value={montoAdelanto}
+                                onChange={(e) => setMontoAdelanto(e.target.value)}
+                                className="field !min-h-9 !py-1.5 tabular-nums"
+                              />
+                            </div>
                             <button
                               type="button"
-                              onClick={() => setLineas((ls) => ls.filter((_, idx) => idx !== i))}
-                              className="btn btn-ghost !min-h-9 !px-2.5"
-                              aria-label="Quitar método"
+                              onClick={() => setMontoAdelanto('0')}
+                              className={`btn btn-secondary !min-h-9 text-xs ${
+                                montoAdelanto === '0' || montoAdelanto === ''
+                                  ? '!border-warn/60 !bg-warn/10 !text-warn'
+                                  : ''
+                              }`}
                             >
-                              <X size={15} strokeWidth={1.5} />
+                              S/ 0 (todo a cuenta)
                             </button>
+                          </div>
+
+                          {(Number(montoAdelanto) || 0) > 0 && (
+                            <div className="grid grid-cols-4 gap-2">
+                              {METODOS.map((m) => (
+                                <button
+                                  key={m}
+                                  type="button"
+                                  onClick={() => setMetodoUnico(m)}
+                                  aria-pressed={metodoUnico === m}
+                                  className={`btn btn-secondary !min-h-8 text-xs ${
+                                    metodoUnico === m ? '!border-brand !bg-brand/15 !text-brand' : ''
+                                  }`}
+                                >
+                                  {m}
+                                </button>
+                              ))}
+                            </div>
                           )}
                         </div>
-                      ))}
-                      {lineas.length < METODOS.length && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const usados = lineas.map((l) => l.metodo);
-                            const libre = METODOS.find((m) => !usados.includes(m)) ?? 'Yape';
-                            setLineas((ls) => [
-                              ...ls,
-                              { metodo: libre, monto: pendiente > 0 ? pendiente.toFixed(2) : '' },
-                            ]);
-                          }}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-bone hover:underline"
-                        >
-                          <Plus size={14} strokeWidth={1.5} /> Agregar otro método
-                        </button>
                       )}
-                    </fieldset>
+
+                      {tipoCobro === 'dividido' && (
+                        <fieldset className="space-y-2 rounded-md border border-line/80 bg-surface-2/40 p-3">
+                          <legend className="label">Detalle por método (puedes dejar saldo pendiente)</legend>
+                          {lineas.map((l, i) => (
+                            <div key={i} className="flex gap-2">
+                              <select
+                                aria-label={`Método de pago ${i + 1}`}
+                                value={l.metodo}
+                                onChange={(e) =>
+                                  actualizarLinea(i, { metodo: e.target.value as MetodoPago })
+                                }
+                                className="field !min-h-9 !w-32 !py-1.5"
+                              >
+                                {METODOS.map((m) => (
+                                  <option key={m}>{m}</option>
+                                ))}
+                              </select>
+                              <input
+                                aria-label={`Monto ${i + 1}`}
+                                type="number"
+                                inputMode="decimal"
+                                min="0"
+                                step="0.50"
+                                placeholder="0.00"
+                                value={l.monto}
+                                onChange={(e) => actualizarLinea(i, { monto: e.target.value })}
+                                className="field !min-h-9 !py-1.5 tabular-nums"
+                              />
+                              {lineas.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setLineas((ls) => ls.filter((_, idx) => idx !== i))}
+                                  className="btn btn-ghost !min-h-9 !px-2.5"
+                                  aria-label="Quitar método"
+                                >
+                                  <X size={15} strokeWidth={1.5} />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                          {lineas.length < METODOS.length && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const usados = lineas.map((l) => l.metodo);
+                                const libre = METODOS.find((m) => !usados.includes(m)) ?? 'Yape';
+                                setLineas((ls) => [
+                                  ...ls,
+                                  { metodo: libre, monto: pendiente > 0 ? pendiente.toFixed(2) : '' },
+                                ]);
+                              }}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-bone hover:underline"
+                            >
+                              <Plus size={14} strokeWidth={1.5} /> Agregar otro método
+                            </button>
+                          )}
+                        </fieldset>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -831,9 +1166,29 @@ export function MemberFormModal({
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <button type="button" onClick={onClose} className="btn btn-ghost !min-h-10">
-                  Cancelar
-                </button>
+                {!esEdicion && onApartar && hayDatosEscritos ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="btn btn-ghost !min-h-10 text-xs text-muted hover:text-bad"
+                    >
+                      Descartar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onApartar(construirBorrador())}
+                      className="btn btn-secondary !min-h-10"
+                    >
+                      <Minimize2 size={15} strokeWidth={1.75} />
+                      Apartar
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" onClick={onClose} className="btn btn-ghost !min-h-10">
+                    Cancelar
+                  </button>
+                )}
                 <button type="submit" disabled={guardando} className="btn btn-primary !min-h-10 !px-6">
                   {guardando ? (
                     <Loader2 size={16} strokeWidth={1.5} className="animate-spin" />

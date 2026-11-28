@@ -20,7 +20,6 @@ import {
   type ResumenDiaCalendario,
 } from '@/services/cajaService';
 import { formatearFechaDMY, hoyLima, soles, sumarDias } from '@/lib/formato';
-import type { MetodoPago } from '@/types';
 
 interface Props {
   gymId: string;
@@ -45,12 +44,11 @@ const MESES = [
   'Diciembre',
 ];
 
-const METODOS_ORDEN: { id: MetodoPago; color: string }[] = [
-  { id: 'Efectivo', color: 'bg-ok' },
-  { id: 'Yape', color: 'bg-purple-500' },
-  { id: 'Plin', color: 'bg-cyan-400' },
-  { id: 'Tarjeta', color: 'bg-amber-400' },
-];
+const METODOS_RESUMEN = [
+  { id: 'efectivo', label: 'Efectivo', color: 'bg-ok' },
+  { id: 'yape_plin', label: 'Yape / Plin', color: 'bg-purple-500' },
+  { id: 'tarjeta', label: 'Tarjeta', color: 'bg-amber-400' },
+] as const;
 
 function solesCompacto(n: number): string {
   const redondeado = Math.round(n * 100) / 100;
@@ -621,9 +619,14 @@ export function AdminDailyCalendar({
                     </div>
 
                     {/* Medios de pago */}
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                      {METODOS_ORDEN.map((m) => {
-                        const monto = detalleActual.porMetodo[m.id] ?? 0;
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                      {METODOS_RESUMEN.map((m) => {
+                        const monto =
+                          m.id === 'efectivo'
+                            ? detalleActual.porMetodo.Efectivo ?? 0
+                            : m.id === 'yape_plin'
+                            ? (detalleActual.porMetodo.Yape ?? 0) + (detalleActual.porMetodo.Plin ?? 0)
+                            : detalleActual.porMetodo.Tarjeta ?? 0;
                         const pct =
                           detalleActual.ingresos > 0
                             ? Math.round((monto / detalleActual.ingresos) * 100)
@@ -636,7 +639,7 @@ export function AdminDailyCalendar({
                             <div className="flex items-center justify-between gap-2 text-xs">
                               <span className="flex items-center gap-1.5 text-muted">
                                 <span className={`h-2 w-2 shrink-0 rounded-full ${m.color}`} />
-                                {m.id}
+                                {m.label}
                               </span>
                               {pct > 0 && (
                                 <span className="font-mono text-[11px] text-muted">

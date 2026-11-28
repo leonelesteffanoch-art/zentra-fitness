@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { History, Loader2, Plus, X } from 'lucide-react';
 import { Portal } from '@/components/Portal';
 import { listarPlanes, registrarMembresia, abonarMembresia } from '@/services/sociosService';
+import { asegurarTurnoAbierto } from '@/services/cajaService';
 import { supabase } from '@/lib/supabase';
 import {
   diffDiasISO,
@@ -97,7 +98,6 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
 
     if (pagado > total) return 'El pago supera el total';
     if (modo === 'abonar' && pagado <= 0) return 'Ingresa el monto a abonar';
-    if (pagado > 0 && !hayTurno) return 'Abre un turno de caja para cobrar';
     return null;
   })();
 
@@ -149,6 +149,10 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
       const pagos: PagoInput[] = lineas
         .filter((l) => Number(l.monto) > 0)
         .map((l) => ({ metodo: l.metodo, monto: Number(l.monto) }));
+
+      if (pagado > 0 && !hayTurno) {
+        await asegurarTurnoAbierto(gymId);
+      }
 
       if (modo === 'renovar' && plan) {
         await registrarMembresia(socio.socio_id, plan.id, fechaInicio, pagos);
@@ -483,11 +487,7 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
             </>
           )}
 
-          {(error ||
-            (motivoBloqueo &&
-              (esMigracion
-                ? Boolean(plan)
-                : (pagado > 0 && !hayTurno) || pagado > total))) && (
+          {(error || (motivoBloqueo && (esMigracion ? Boolean(plan) : pagado > total))) && (
             <p
               role="alert"
               className="rounded-md border-l-2 border-bad bg-bad/10 px-3 py-2 text-xs text-bad"

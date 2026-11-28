@@ -39,6 +39,39 @@ export async function abrirTurno(turno: TurnoNombre, fondoInicial: number): Prom
   return data as string;
 }
 
+/** Determina el turno operativo actual ('Mañana' antes de las 14:00, 'Tarde' desde las 14:00) según hora de Lima. */
+export function turnoSegunHoraLima(): TurnoNombre {
+  try {
+    const horaStr = new Date().toLocaleTimeString('en-GB', {
+      timeZone: 'America/Lima',
+      hour: '2-digit',
+      hour12: false,
+    });
+    const hora = parseInt(horaStr, 10);
+    return !Number.isNaN(hora) && hora < 14 ? 'Mañana' : 'Tarde';
+  } catch {
+    return 'Tarde';
+  }
+}
+
+/** Garantiza que exista un turno abierto; si no hay ninguno, lo abre automáticamente con S/ 0. */
+export async function asegurarTurnoAbierto(gymId: string): Promise<TurnoCaja> {
+  const existente = await turnoAbierto(gymId);
+  if (existente) return existente;
+
+  try {
+    await abrirTurno(turnoSegunHoraLima(), 0);
+  } catch {
+    // Otro usuario pudo haberlo abierto simultáneamente
+  }
+
+  const abierto = await turnoAbierto(gymId);
+  if (!abierto) {
+    throw new Error('No se pudo iniciar la caja de hoy automáticamente');
+  }
+  return abierto;
+}
+
 /** Arqueo teórico y totales por método, calculados en la BD (con respaldo local si otro recepcionista abrió el turno). */
 export async function resumenTurno(turnoId: string, fondoInicialFallback = 0): Promise<ResumenTurno> {
   const { data, error } = await supabase.rpc('resumen_turno', { p_turno_id: turnoId });

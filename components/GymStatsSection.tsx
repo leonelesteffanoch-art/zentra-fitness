@@ -209,32 +209,33 @@ export function GymStatsSection({ gymId }: { gymId: string }) {
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Columna izquierda: Salud del padrón */}
-        <article className="panel-card flex flex-col justify-between space-y-4 p-5 lg:col-span-5">
-          <div>
-            <div className="flex items-center justify-between border-b border-line/70 pb-3">
-              <h3 className="section-title flex items-center gap-2 text-base">
-                <Users size={16} strokeWidth={1.75} className="text-brand" />
-                Salud del padrón
-              </h3>
-              <span className="font-mono text-xs font-semibold text-ok">
-                {stats.totalSocios > 0
-                  ? `${Math.round(((stats.verdes + stats.ambar) / stats.totalSocios) * 100)}% vigentes`
-                  : '0%'}
-              </span>
-            </div>
+        <article className="panel-card flex flex-col p-5 lg:col-span-5">
+          <div className="flex items-center justify-between border-b border-line/70 pb-3">
+            <h3 className="section-title flex items-center gap-2 text-base">
+              <Users size={16} strokeWidth={1.75} className="text-brand" />
+              Salud del padrón
+            </h3>
+            <span className="font-mono text-xs font-semibold text-ok">
+              {stats.totalSocios > 0
+                ? `${Math.round(((stats.verdes + stats.ambar) / stats.totalSocios) * 100)}% vigentes`
+                : '0%'}
+            </span>
+          </div>
 
-            <div className="mt-4">
+          <div className="flex flex-1 items-center py-5">
+            <div className="w-full">
               <DonutChart
                 items={saludDonut}
                 centerLabel="Socios"
                 centerValue={String(stats.totalSocios)}
                 formatValue={(v) => `${v} socios`}
                 emptyText="Aún no hay socios registrados."
+                size={172}
               />
             </div>
           </div>
 
-          <dl className="grid grid-cols-3 gap-2.5 border-t border-line/70 pt-3 text-center tabular-nums">
+          <dl className="grid grid-cols-3 gap-2.5 border-t border-line/70 pt-3.5 text-center tabular-nums">
             <div className="rounded-md border border-line/60 bg-ink/50 px-2.5 py-2">
               <dt className="text-[10px] uppercase tracking-wider text-muted">Nuevos (mes)</dt>
               <dd className="mt-0.5 font-mono text-base font-bold text-brand">
