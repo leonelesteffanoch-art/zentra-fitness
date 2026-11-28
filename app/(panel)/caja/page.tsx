@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
-  ArrowDownCircle,
   ChevronDown,
   Loader2,
   Lock,
@@ -269,6 +268,9 @@ export default function CajaPage() {
   const otrosMediosHoy = resumen
     ? resumen.ingresos_yape + resumen.ingresos_plin + resumen.ingresos_tarjeta
     : 0;
+  const cantidadCobrosActivos = movimientos.filter(
+    (m) => m.estado === 'ACTIVO' && m.tipo === 'INGRESO'
+  ).length;
 
   return (
     <div className="panel-fade-in space-y-6">
@@ -491,26 +493,33 @@ export default function CajaPage() {
           {tab === 'vender' ? (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line/80 bg-surface px-4 py-2.5 text-xs">
-                <p className="text-muted tabular-nums">
-                  <strong className="text-bone">Hoy:</strong> Efectivo{' '}
-                  <span className="font-mono font-semibold text-ok">
-                    {soles(resumen.ingresos_efectivo)}
-                  </span>{' '}
-                  · Yape/Otros{' '}
-                  <span className="font-mono font-semibold text-bone">
-                    {soles(otrosMediosHoy)}
-                  </span>{' '}
-                  · Total{' '}
-                  <span className="font-mono font-bold text-brand">
-                    {soles(resumen.total_ingresos)}
+                <div className="flex flex-wrap items-center gap-2 tabular-nums">
+                  <span className="font-semibold text-bone">Hoy:</span>
+                  <span className="rounded-md bg-ok/10 px-2.5 py-1 text-muted ring-1 ring-ok/25">
+                    Efectivo{' '}
+                    <strong className="font-mono text-ok">
+                      {soles(resumen.ingresos_efectivo)}
+                    </strong>
                   </span>
-                </p>
+                  <span className="rounded-md bg-purple-500/10 px-2.5 py-1 text-muted ring-1 ring-purple-500/25">
+                    Yape / Plin{' '}
+                    <strong className="font-mono text-purple-300">
+                      {soles(otrosMediosHoy)}
+                    </strong>
+                  </span>
+                  <span className="rounded-md bg-brand/10 px-2.5 py-1 text-muted ring-1 ring-brand/25">
+                    Total{' '}
+                    <strong className="font-mono text-brand">
+                      {soles(resumen.total_ingresos)}
+                    </strong>
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={() => setTab('resumen')}
                   className="font-semibold text-brand hover:underline"
                 >
-                  Ver resumen y gastos →
+                  Ver resumen →
                 </button>
               </div>
 
@@ -524,29 +533,16 @@ export default function CajaPage() {
             </div>
           ) : (
             <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setMostrarEgreso(true)}
-                  className="btn btn-secondary !min-h-10"
-                >
-                  <ArrowDownCircle size={16} strokeWidth={1.75} />
-                  Registrar gasto / retiro
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMostrarCierre(true);
-                    setEfectivoReal(resumen.efectivo_esperado.toFixed(2));
-                  }}
-                  className="btn btn-ghost !min-h-10"
-                >
-                  <Lock size={16} strokeWidth={1.75} />
-                  Cerrar día
-                </button>
-              </div>
-
-              <CashSummaryStrip turno={turno} resumen={resumen} />
+              <CashSummaryStrip
+                turno={turno}
+                resumen={resumen}
+                cantidadCobros={cantidadCobrosActivos}
+                onRegistrarGasto={() => setMostrarEgreso(true)}
+                onCerrarDia={() => {
+                  setMostrarCierre(true);
+                  setEfectivoReal(resumen.efectivo_esperado.toFixed(2));
+                }}
+              />
               <CashClosureTable movimientos={movimientos} onAnular={handleAnular} />
             </div>
           )}

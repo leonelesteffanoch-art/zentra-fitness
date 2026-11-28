@@ -746,22 +746,36 @@ export function AdminDailyCalendar({
                                     key={m.movimiento_id}
                                     className={
                                       anulado
-                                        ? 'bg-surface/30 text-muted line-through'
+                                        ? 'bg-surface/30 text-muted opacity-75'
                                         : 'hover:bg-surface-2/40'
                                     }
                                   >
-                                    <td className="whitespace-nowrap px-3 py-2.5 font-mono text-muted">
+                                    <td
+                                      className={`whitespace-nowrap px-3 py-2.5 font-mono text-muted ${
+                                        anulado ? 'line-through' : ''
+                                      }`}
+                                    >
                                       {m.Hora}
                                     </td>
-                                    <td className="px-3 py-2.5 font-medium text-bone">
-                                      <span>{m.Concepto}</span>
+                                    <td
+                                      className={`px-3 py-2.5 font-medium ${
+                                        anulado ? 'text-muted' : 'text-bone'
+                                      }`}
+                                    >
+                                      <span className={anulado ? 'line-through' : ''}>
+                                        {m.Concepto}
+                                      </span>
                                       {anulado && (
-                                        <span className="ml-1.5 inline-block rounded bg-bad/15 px-1.5 py-0.5 text-[10px] font-semibold text-bad no-underline">
+                                        <span className="ml-1.5 inline-block rounded bg-bad/15 px-1.5 py-0.5 text-[10px] font-semibold text-bad">
                                           Anulado
                                         </span>
                                       )}
                                     </td>
-                                    <td className="px-3 py-2.5 text-muted">
+                                    <td
+                                      className={`px-3 py-2.5 text-muted ${
+                                        anulado ? 'line-through' : ''
+                                      }`}
+                                    >
                                       {m['Socio/Cliente']}
                                     </td>
                                     <td className="px-3 py-2.5">
@@ -774,7 +788,11 @@ export function AdminDailyCalendar({
                                     </td>
                                     <td
                                       className={`whitespace-nowrap px-3 py-2.5 text-right font-mono font-semibold tabular-nums ${
-                                        esEgreso ? 'text-bad' : 'text-bone'
+                                        anulado
+                                          ? 'text-muted line-through'
+                                          : esEgreso
+                                          ? 'text-bad'
+                                          : 'text-bone'
                                       }`}
                                     >
                                       {esEgreso ? '− ' : ''}

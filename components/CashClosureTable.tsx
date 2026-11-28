@@ -1,13 +1,16 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Ban, Check, Filter, Search, Wallet, X } from 'lucide-react';
+import { ArrowDownCircle, Ban, Check, Filter, Lock, Search, Wallet, X } from 'lucide-react';
 import { formatearFechaDMY, soles } from '@/lib/formato';
 import type { MovimientoCaja, ResumenTurno, TurnoCaja } from '@/types';
 
 interface SummaryProps {
   turno: TurnoCaja;
   resumen: ResumenTurno;
+  cantidadCobros?: number;
+  onRegistrarGasto?: () => void;
+  onCerrarDia?: () => void;
 }
 
 interface TableProps {
@@ -24,70 +27,160 @@ function horaLima(iso: string): string {
 }
 
 /**
- * Arqueo en vivo compacto con barra gráfica de distribución por medio de pago.
+ * Resumen de hoy a ancho completo: 4 tarjetas KPI claras + barra de medios de pago.
  */
-export function CashSummaryStrip({ turno, resumen }: SummaryProps) {
+export function CashSummaryStrip({
+  turno,
+  resumen,
+  cantidadCobros,
+  onRegistrarGasto,
+  onCerrarDia,
+}: SummaryProps) {
   const totalIng = Math.max(0, resumen.total_ingresos);
+  const yapePlin = Math.round((resumen.ingresos_yape + resumen.ingresos_plin) * 100) / 100;
   const pctEfec = totalIng > 0 ? Math.round((resumen.ingresos_efectivo / totalIng) * 100) : 0;
-  const pctYape = totalIng > 0 ? Math.round((resumen.ingresos_yape / totalIng) * 100) : 0;
-  const pctPlin = totalIng > 0 ? Math.round((resumen.ingresos_plin / totalIng) * 100) : 0;
-  const pctTarj = totalIng > 0 ? Math.max(0, 100 - pctEfec - pctYape - pctPlin) : 0;
+  const pctYapePlin = totalIng > 0 ? Math.round((yapePlin / totalIng) * 100) : 0;
+  const pctTarj = totalIng > 0 ? Math.max(0, 100 - pctEfec - pctYapePlin) : 0;
 
   return (
-    <section aria-label="Arqueo de turno" className="panel-card space-y-4 p-5">
-      <div className="flex items-center justify-between border-b border-line/70 pb-3">
-        <div className="flex items-center gap-2">
-          <Wallet size={16} className="text-brand" strokeWidth={1.75} />
-          <h2 className="section-title text-base">Resumen · Turno {turno.turno}</h2>
+    <section aria-label="Resumen de hoy" className="panel-card space-y-5 p-5">
+      {/* Cabecera con acciones */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-4">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand/15 text-brand ring-1 ring-brand/30">
+            <Wallet size={17} strokeWidth={1.85} />
+          </div>
+          <div>
+            <h2 className="section-title text-lg leading-tight">
+              Resumen de hoy · Turno {turno.turno}
+            </h2>
+            <p className="text-xs text-muted">{formatearFechaDMY(turno.fecha)}</p>
+          </div>
         </div>
-        <span className="rounded bg-surface-2 px-2 py-0.5 font-mono text-xs text-muted">
-          {formatearFechaDMY(turno.fecha)}
-        </span>
+
+        {(onRegistrarGasto || onCerrarDia) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {onRegistrarGasto && (
+              <button
+                type="button"
+                onClick={onRegistrarGasto}
+                className="btn btn-secondary !min-h-9 !px-3.5 text-xs"
+              >
+                <ArrowDownCircle size={15} strokeWidth={1.75} />
+                Registrar gasto / retiro
+              </button>
+            )}
+            {onCerrarDia && (
+              <button
+                type="button"
+                onClick={onCerrarDia}
+                className="btn btn-ghost !min-h-9 !px-3.5 text-xs"
+              >
+                <Lock size={15} strokeWidth={1.75} />
+                Cerrar día
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Protagonista: Efectivo en caja */}
-      <div className="rounded-md border border-brand/25 bg-gradient-to-br from-surface-2 to-ink p-4">
-        <div className="flex items-center justify-between">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-            Plata en cajón (Efectivo)
+      {/* 4 tarjetas KPI horizontales */}
+      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        {/* 1. Plata en cajón */}
+        <div className="rounded-lg border border-brand/40 bg-gradient-to-br from-brand/10 via-surface-2 to-ink p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Plata en cajón (Efectivo)
+            </p>
+            <span className="rounded bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand">
+              EN VIVO
+            </span>
+          </div>
+          <p className="mt-1.5 font-mono text-2xl font-bold text-brand tabular-nums sm:text-3xl">
+            {soles(resumen.efectivo_esperado)}
           </p>
-          <span className="rounded bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand">
-            EN VIVO
-          </span>
+          <p className="mt-2 border-t border-line/60 pt-2 font-mono text-[11px] text-muted tabular-nums">
+            Inicial {soles(resumen.fondo_inicial)} · +{soles(resumen.ingresos_efectivo)} · −
+            {soles(resumen.egresos_efectivo)}
+          </p>
         </div>
-        <p className="mt-1 font-mono text-3xl font-bold text-brand tabular-nums">
-          {soles(resumen.efectivo_esperado)}
-        </p>
-        <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-line/70 pt-3 text-xs tabular-nums">
-          <div>
-            <dt className="text-[11px] text-muted">Sencillo inicial</dt>
-            <dd className="mt-0.5 font-mono font-semibold text-bone">
-              {soles(resumen.fondo_inicial)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-[11px] text-muted">+ Entró en efectivo</dt>
-            <dd className="mt-0.5 font-mono font-semibold text-ok">
-              {soles(resumen.ingresos_efectivo)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-[11px] text-muted">− Gastos en efectivo</dt>
-            <dd className="mt-0.5 font-mono font-semibold text-bad">
-              {soles(resumen.egresos_efectivo)}
-            </dd>
-          </div>
-        </dl>
+
+        {/* 2. Yape / Plin */}
+        <div className="rounded-lg border border-line/70 bg-ink/50 p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+            Yape / Plin
+          </p>
+          <p className="mt-1.5 font-mono text-2xl font-bold text-purple-400 tabular-nums">
+            {soles(yapePlin)}
+          </p>
+          <p className="mt-2 border-t border-line/60 pt-2 text-[11px] text-muted tabular-nums">
+            {resumen.ingresos_tarjeta > 0
+              ? `Tarjeta: ${soles(resumen.ingresos_tarjeta)}`
+              : 'Cobros digitales'}
+          </p>
+        </div>
+
+        {/* 3. Total vendido hoy */}
+        <div className="rounded-lg border border-line/70 bg-ink/50 p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+            Total vendido hoy
+          </p>
+          <p className="mt-1.5 font-mono text-2xl font-bold text-ok tabular-nums">
+            {soles(resumen.total_ingresos)}
+          </p>
+          <p className="mt-2 border-t border-line/60 pt-2 text-[11px] text-muted tabular-nums">
+            {typeof cantidadCobros === 'number'
+              ? `${cantidadCobros} ${cantidadCobros === 1 ? 'cobro activo' : 'cobros activos'}`
+              : 'Ingresos del turno'}
+          </p>
+        </div>
+
+        {/* 4. Gastos y retiros */}
+        <div className="rounded-lg border border-line/70 bg-ink/50 p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+            Gastos y retiros
+          </p>
+          <p
+            className={`mt-1.5 font-mono text-2xl font-bold tabular-nums ${
+              resumen.total_egresos > 0 ? 'text-bad' : 'text-bone'
+            }`}
+          >
+            {soles(resumen.total_egresos)}
+          </p>
+          <p className="mt-2 border-t border-line/60 pt-2 text-[11px] text-muted">
+            Salidas del turno
+          </p>
+        </div>
       </div>
 
-      {/* Barra gráfica de distribución de medios de cobro */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between text-[11px] text-muted">
-          <span className="font-semibold uppercase tracking-wider">Medios de pago</span>
-          <span className="font-mono text-bone">{soles(resumen.total_ingresos)} vendidos</span>
+      {/* Barra horizontal compacta de medios de pago */}
+      <div className="space-y-2.5 rounded-lg border border-line/60 bg-ink/35 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+            Medios de pago
+          </span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
+            <span className="inline-flex items-center gap-1.5 text-muted">
+              <span className="h-2 w-2 rounded-full bg-ok" />
+              Efectivo: <strong className="font-mono text-bone">{soles(resumen.ingresos_efectivo)}</strong>
+              {totalIng > 0 && <span className="text-[11px]">({pctEfec}%)</span>}
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-muted">
+              <span className="h-2 w-2 rounded-full bg-purple-500" />
+              Yape / Plin: <strong className="font-mono text-bone">{soles(yapePlin)}</strong>
+              {totalIng > 0 && <span className="text-[11px]">({pctYapePlin}%)</span>}
+            </span>
+            {(resumen.ingresos_tarjeta > 0 || pctTarj > 0) && (
+              <span className="inline-flex items-center gap-1.5 text-muted">
+                <span className="h-2 w-2 rounded-full bg-amber-400" />
+                Tarjeta: <strong className="font-mono text-bone">{soles(resumen.ingresos_tarjeta)}</strong>
+                {totalIng > 0 && <span className="text-[11px]">({pctTarj}%)</span>}
+              </span>
+            )}
+          </div>
         </div>
 
-        <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-2">
+        <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-2">
           {totalIng === 0 ? (
             <div className="h-full w-full bg-line/40" />
           ) : (
@@ -99,18 +192,11 @@ export function CashSummaryStrip({ turno, resumen }: SummaryProps) {
                   title={`Efectivo: ${pctEfec}%`}
                 />
               )}
-              {pctYape > 0 && (
+              {pctYapePlin > 0 && (
                 <div
                   className="bar-fill h-full bg-purple-500"
-                  style={{ width: `${pctYape}%` }}
-                  title={`Yape: ${pctYape}%`}
-                />
-              )}
-              {pctPlin > 0 && (
-                <div
-                  className="bar-fill h-full bg-cyan-400"
-                  style={{ width: `${pctPlin}%` }}
-                  title={`Plin: ${pctPlin}%`}
+                  style={{ width: `${pctYapePlin}%` }}
+                  title={`Yape / Plin: ${pctYapePlin}%`}
                 />
               )}
               {pctTarj > 0 && (
@@ -124,42 +210,6 @@ export function CashSummaryStrip({ turno, resumen }: SummaryProps) {
           )}
         </div>
       </div>
-
-      {/* Desglose secundario: otros medios + totales */}
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 pt-1 text-xs tabular-nums">
-        <div className="flex items-center justify-between rounded bg-surface-2/50 px-2.5 py-1.5">
-          <dt className="flex items-center gap-1.5 text-muted">
-            <span className="h-2 w-2 rounded-full bg-ok" /> Efectivo
-          </dt>
-          <dd className="font-mono font-semibold text-bone">{soles(resumen.ingresos_efectivo)}</dd>
-        </div>
-        <div className="flex items-center justify-between rounded bg-surface-2/50 px-2.5 py-1.5">
-          <dt className="flex items-center gap-1.5 text-muted">
-            <span className="h-2 w-2 rounded-full bg-purple-500" /> Yape
-          </dt>
-          <dd className="font-mono font-semibold text-bone">{soles(resumen.ingresos_yape)}</dd>
-        </div>
-        <div className="flex items-center justify-between rounded bg-surface-2/50 px-2.5 py-1.5">
-          <dt className="flex items-center gap-1.5 text-muted">
-            <span className="h-2 w-2 rounded-full bg-cyan-400" /> Plin
-          </dt>
-          <dd className="font-mono font-semibold text-bone">{soles(resumen.ingresos_plin)}</dd>
-        </div>
-        <div className="flex items-center justify-between rounded bg-surface-2/50 px-2.5 py-1.5">
-          <dt className="flex items-center gap-1.5 text-muted">
-            <span className="h-2 w-2 rounded-full bg-amber-400" /> Tarjeta
-          </dt>
-          <dd className="font-mono font-semibold text-bone">{soles(resumen.ingresos_tarjeta)}</dd>
-        </div>
-        <div className="col-span-2 flex items-center justify-between border-t border-line/60 pt-2 text-xs">
-          <dt className="text-muted">Gastos y retiros</dt>
-          <dd className="font-mono font-semibold text-bad">− {soles(resumen.total_egresos)}</dd>
-        </div>
-        <div className="col-span-2 flex items-baseline justify-between rounded bg-ink/60 px-3 py-2 text-sm">
-          <dt className="font-medium text-muted">Total vendido hoy</dt>
-          <dd className="font-mono text-base font-bold text-bone">{soles(resumen.total_ingresos)}</dd>
-        </div>
-      </dl>
     </section>
   );
 }
@@ -293,11 +343,15 @@ export function CashClosureTable({ movimientos, onAnular }: TableProps) {
                     key={m.id}
                     className={
                       anulado
-                        ? 'bg-surface/30 text-muted line-through'
+                        ? 'bg-surface/30 text-muted opacity-75'
                         : 'bg-surface/80 transition-colors hover:bg-surface-2/50'
                     }
                   >
-                    <td className="whitespace-nowrap px-4 py-2.5 font-mono text-xs text-muted">
+                    <td
+                      className={`whitespace-nowrap px-4 py-2.5 font-mono text-xs text-muted ${
+                        anulado ? 'line-through' : ''
+                      }`}
+                    >
                       {horaLima(m.fecha_hora)}
                     </td>
                     <td className="px-4 py-2.5">
@@ -312,13 +366,25 @@ export function CashClosureTable({ movimientos, onAnular }: TableProps) {
                       </span>
                     </td>
                     <td className="px-4 py-2.5">
-                      <span className="font-medium text-bone">{m.concepto}</span>
+                      <span
+                        className={`font-medium ${
+                          anulado ? 'text-muted line-through' : 'text-bone'
+                        }`}
+                      >
+                        {m.concepto}
+                      </span>
                       {m.cliente_nombre && (
-                        <span className="ml-2 text-xs text-muted">· {m.cliente_nombre}</span>
+                        <span
+                          className={`ml-2 text-xs text-muted ${
+                            anulado ? 'line-through' : ''
+                          }`}
+                        >
+                          · {m.cliente_nombre}
+                        </span>
                       )}
                       {anulado && m.motivo_anulacion && (
-                        <span className="block text-xs not-italic text-bad no-underline">
-                          Anulado: {m.motivo_anulacion}
+                        <span className="mt-0.5 block text-xs font-medium text-bad">
+                          Motivo: {m.motivo_anulacion}
                         </span>
                       )}
                     </td>
@@ -329,7 +395,11 @@ export function CashClosureTable({ movimientos, onAnular }: TableProps) {
                     </td>
                     <td
                       className={`whitespace-nowrap px-4 py-2.5 text-right font-mono font-bold tabular-nums ${
-                        m.tipo === 'EGRESO' ? 'text-bad' : 'text-bone'
+                        anulado
+                          ? 'text-muted line-through'
+                          : m.tipo === 'EGRESO'
+                          ? 'text-bad'
+                          : 'text-bone'
                       }`}
                     >
                       {m.tipo === 'EGRESO' ? '− ' : ''}
@@ -337,7 +407,7 @@ export function CashClosureTable({ movimientos, onAnular }: TableProps) {
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       {anulado ? (
-                        <span className="text-xs font-medium text-bad no-underline">
+                        <span className="inline-block rounded bg-bad/15 px-2 py-0.5 text-[11px] font-semibold text-bad">
                           Anulado
                         </span>
                       ) : pidiendoMotivo ? (

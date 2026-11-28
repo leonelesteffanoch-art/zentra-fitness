@@ -276,21 +276,47 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
   return (
     <section
       aria-label="Mostrador de ventas"
-      className={`space-y-4 ${itemsSeleccionados.length > 0 ? 'pb-28' : ''}`}
+      className="space-y-4 pb-4"
     >
-      {/* Cabecera del mostrador con buscador rápido */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="section-title flex items-center gap-2 text-lg">
-            <ShoppingBag size={18} strokeWidth={1.75} className="text-brand" />
-            Mostrador de ventas
-          </h2>
-          <p className="mt-0.5 text-xs text-muted">
-            Bebidas, suplementos y pases disponibles en mostrador
-          </p>
+      {/* Barra superior unificada: categorías + buscador y ticket */}
+      <div className="flex flex-col gap-3 border-b border-line/60 pb-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Categorías de productos">
+          <button
+            type="button"
+            onClick={() => setCategoriaActiva('todos')}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+              categoriaActiva === 'todos'
+                ? 'bg-bone text-ink shadow-xs'
+                : 'bg-surface text-muted hover:bg-surface-2 hover:text-bone'
+            }`}
+          >
+            <span>Todos</span>
+            <span className="text-[10px] opacity-70">({productosAgrupados.length})</span>
+          </button>
+          {categorias.map((cat) => {
+            const activo = categoriaActiva.toLowerCase() === cat.toLowerCase();
+            const totalCat = productosAgrupados.filter(
+              (p) => p.categoria.toLowerCase() === cat.toLowerCase()
+            ).length;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategoriaActiva(cat)}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                  activo
+                    ? 'bg-bone text-ink shadow-xs'
+                    : 'bg-surface text-muted hover:bg-surface-2 hover:text-bone'
+                }`}
+              >
+                {iconoCategoria(cat)}
+                <span>{cat}</span>
+                <span className="text-[10px] opacity-70">({totalCat})</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Botón para reabrir ticket + buscador en tiempo real */}
         <div className="flex flex-wrap items-center gap-2">
           {itemsSeleccionados.length > 0 && (
             <button
@@ -303,7 +329,7 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
             </button>
           )}
 
-          <div className="relative w-full sm:w-60">
+          <div className="relative w-full sm:w-56">
             <Search size={14} className="absolute left-2.5 top-2.5 text-muted" />
             <input
               type="text"
@@ -325,299 +351,261 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
         </div>
       </div>
 
-      {/* Pestañas de categoría */}
-      <div className="flex flex-wrap gap-1.5 border-b border-line/60 pb-2.5" role="tablist">
-        <button
-          type="button"
-          onClick={() => setCategoriaActiva('todos')}
-          className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-            categoriaActiva === 'todos'
-              ? 'bg-bone text-ink shadow-xs'
-              : 'bg-surface text-muted hover:bg-surface-2 hover:text-bone'
-          }`}
-        >
-          <span>Todos</span>
-          <span className="text-[10px] opacity-70">({productosAgrupados.length})</span>
-        </button>
-        {categorias.map((cat) => {
-          const activo = categoriaActiva.toLowerCase() === cat.toLowerCase();
-          const totalCat = productosAgrupados.filter((p) => p.categoria.toLowerCase() === cat.toLowerCase()).length;
-          return (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategoriaActiva(cat)}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                activo
-                  ? 'bg-bone text-ink shadow-xs'
-                  : 'bg-surface text-muted hover:bg-surface-2 hover:text-bone'
-              }`}
-            >
-              {iconoCategoria(cat)}
-              <span>{cat}</span>
-              <span className="text-[10px] opacity-70">({totalCat})</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Catálogo completo (el ticket se abre como ventana flotante al añadir) */}
+      {/* Catálogo de productos */}
       <div>
         {productosFiltrados.length === 0 ? (
           <div className="panel-card px-4 py-10 text-center text-sm text-muted">
             No se encontraron productos que coincidan con la búsqueda.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {productosFiltrados.map((grupo) => {
-                const tieneVariantes = grupo.variantes.length > 1;
-                const cantTotal = grupo.variantes.reduce((sum, v) => sum + (carrito[v.id] ?? 0), 0);
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {productosFiltrados.map((grupo) => {
+              const tieneVariantes = grupo.variantes.length > 1;
+              const cantTotal = grupo.variantes.reduce((sum, v) => sum + (carrito[v.id] ?? 0), 0);
 
-                return (
-                  <div
-                    key={grupo.nombreBase}
-                    className={`panel-card relative flex flex-col justify-between p-4 transition-colors ${
-                      cantTotal > 0
-                        ? '!border-brand/60 bg-surface-2 ring-1 ring-brand/20'
-                        : 'hover:border-line hover:bg-surface-2/60'
-                    }`}
-                  >
-                    {/* Cabecera de la tarjeta con nombre base y categoría */}
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-muted">
-                          {iconoCategoria(grupo.categoria)}
-                          {grupo.categoria}
-                        </span>
-                        <h3 className="mt-0.5 truncate text-sm font-semibold leading-snug text-bone">
-                          {grupo.nombreBase}
-                        </h3>
-                      </div>
-
-                      {cantTotal > 0 && (
-                        <span className="inline-flex items-center justify-center rounded bg-brand px-1.5 py-0.5 font-mono text-xs font-bold text-ink tabular-nums">
-                          {cantTotal}×
-                        </span>
-                      )}
+              return (
+                <div
+                  key={grupo.nombreBase}
+                  className={`panel-card relative flex flex-col justify-between gap-3 p-4 transition-colors ${
+                    cantTotal > 0
+                      ? '!border-brand/70 bg-surface-2/85 ring-1 ring-brand/25'
+                      : 'hover:border-line hover:bg-surface-2/50'
+                  }`}
+                >
+                  {/* Cabecera limpia de la tarjeta */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-surface-2/90 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+                        {iconoCategoria(grupo.categoria)}
+                        {grupo.categoria}
+                      </span>
+                      <h3 className="mt-1.5 truncate text-base font-semibold leading-snug text-bone">
+                        {grupo.nombreBase}
+                      </h3>
                     </div>
 
-                    {/* Si tiene opción de Helada / Al tiempo */}
-                    {tieneVariantes ? (
-                      <div className="mt-3 space-y-1.5">
-                        <div className="grid grid-cols-2 gap-1.5">
-                          {grupo.variantes.map((v) => {
-                            const cantVar = carrito[v.id] ?? 0;
-                            const sinStock = !v.es_servicio && v.stock <= 0;
-                            const esHelada = v.tipo === 'helada';
+                    {cantTotal > 0 && (
+                      <span className="inline-flex items-center justify-center rounded-md bg-brand px-2 py-0.5 font-mono text-xs font-bold text-ink tabular-nums">
+                        {cantTotal}×
+                      </span>
+                    )}
+                  </div>
 
-                            return (
-                              <button
-                                key={v.id}
-                                type="button"
-                                disabled={sinStock}
-                                onClick={() => agregarProducto(v.productoOriginal)}
-                                className={`group relative flex flex-col items-center justify-center rounded-md p-2.5 text-center transition-all ${
-                                  cantVar > 0
-                                    ? esHelada
-                                      ? 'border border-cyan-400/80 bg-cyan-950/70 text-cyan-200'
-                                      : 'border border-brand bg-surface text-bone'
-                                    : esHelada
-                                    ? 'border border-cyan-900/50 bg-surface-2/80 text-bone hover:border-cyan-500/60 hover:bg-cyan-950/40'
-                                    : 'border border-line/70 bg-surface-2/80 text-bone hover:border-bone/30 hover:bg-surface'
-                                } disabled:cursor-not-allowed disabled:opacity-40`}
-                              >
-                                <span className="flex items-center gap-1 text-[11px] font-medium">
-                                  {esHelada ? (
-                                    <Snowflake size={12} className="shrink-0 text-cyan-400" strokeWidth={2} />
-                                  ) : (
-                                    <Sun size={12} className="shrink-0 text-amber-400" strokeWidth={2} />
-                                  )}
-                                  <span>{esHelada ? 'Helada' : 'Al tiempo'}</span>
-                                </span>
-
-                                <span className="mt-0.5 font-mono text-sm font-bold tabular-nums">
-                                  {soles(v.precio)}
-                                </span>
-
-                                <div className="mt-1 flex w-full items-center justify-between text-[10px]">
-                                  {sinStock ? (
-                                    <span className="font-bold text-bad">Agotado</span>
-                                  ) : !v.es_servicio && v.stock <= 5 ? (
-                                    <span className="font-semibold text-warn">Quedan {v.stock}</span>
-                                  ) : (
-                                    <span className="text-muted">Stock: {v.stock}</span>
-                                  )}
-                                  {cantVar > 0 && (
-                                    <span className="rounded bg-ink/80 px-1 font-mono font-bold text-brand">
-                                      +{cantVar}
-                                    </span>
-                                  )}
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : (
-                      /* Producto sin variantes (Galleta, Suplemento, Pase) */
-                      (() => {
-                        const v = grupo.variantes[0];
+                  {/* Si tiene opción de Helada / Al tiempo */}
+                  {tieneVariantes ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      {grupo.variantes.map((v) => {
                         const cantVar = carrito[v.id] ?? 0;
                         const sinStock = !v.es_servicio && v.stock <= 0;
+                        const esHelada = v.tipo === 'helada';
 
                         return (
                           <button
+                            key={v.id}
                             type="button"
                             disabled={sinStock}
                             onClick={() => agregarProducto(v.productoOriginal)}
-                            className={`mt-3 flex flex-col justify-between rounded-md p-2.5 text-left transition-colors ${
+                            className={`group relative flex flex-col items-start rounded-lg px-3 py-2.5 text-left transition-all ${
                               cantVar > 0
-                                ? 'border border-brand/60 bg-surface-2'
-                                : 'border border-line/70 bg-surface-2/80 hover:border-bone/30 hover:bg-surface'
+                                ? esHelada
+                                  ? 'border border-cyan-400/80 bg-cyan-950/70 text-cyan-100'
+                                  : 'border border-brand bg-brand/10 text-bone'
+                                : esHelada
+                                ? 'border border-cyan-900/50 bg-ink/50 text-bone hover:border-cyan-500/60 hover:bg-cyan-950/35'
+                                : 'border border-line/70 bg-ink/50 text-bone hover:border-bone/30 hover:bg-surface-2'
                             } disabled:cursor-not-allowed disabled:opacity-40`}
                           >
-                            <div className="flex w-full items-center justify-between">
-                              <div>
-                                <span className="font-mono text-base font-bold text-bone tabular-nums">
-                                  {soles(v.precio)}
+                            <div className="flex w-full items-center justify-between gap-1">
+                              <span className="flex items-center gap-1 text-[11px] font-medium text-muted">
+                                {esHelada ? (
+                                  <Snowflake size={12} className="shrink-0 text-cyan-400" strokeWidth={2} />
+                                ) : (
+                                  <Sun size={12} className="shrink-0 text-amber-400" strokeWidth={2} />
+                                )}
+                                <span className={esHelada ? 'text-cyan-200' : 'text-bone/90'}>
+                                  {esHelada ? 'Helada' : 'Al tiempo'}
                                 </span>
-                                <span className="block text-[11px] tabular-nums">
-                                  {v.es_servicio ? (
-                                    <span className="text-emerald-400">Acceso inmediato</span>
-                                  ) : sinStock ? (
-                                    <span className="font-bold text-bad">Agotado</span>
-                                  ) : v.stock <= 5 ? (
-                                    <span className="font-semibold text-warn">
-                                      Quedan {v.stock}
-                                    </span>
-                                  ) : (
-                                    <span className="text-muted">Stock: {v.stock}</span>
-                                  )}
-                                </span>
-                              </div>
-                              <span className="btn btn-secondary !min-h-7 !px-2.5 !text-xs">
-                                <Plus size={13} strokeWidth={2} />
-                                {cantVar > 0 ? `+1 (${cantVar})` : 'Agregar'}
                               </span>
+                              {cantVar > 0 && (
+                                <span className="rounded bg-brand px-1 font-mono text-[10px] font-bold text-ink">
+                                  +{cantVar}
+                                </span>
+                              )}
                             </div>
+
+                            <span className="mt-1 font-mono text-base font-bold tabular-nums">
+                              {soles(v.precio)}
+                            </span>
+
+                            <span className="mt-0.5 text-[10px] tabular-nums">
+                              {sinStock ? (
+                                <span className="font-bold text-bad">Agotado</span>
+                              ) : !v.es_servicio && v.stock <= 5 ? (
+                                <span className="font-semibold text-warn">Quedan {v.stock}</span>
+                              ) : (
+                                <span className="text-muted">{v.stock} disp.</span>
+                              )}
+                            </span>
                           </button>
                         );
-                      })()
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                      })}
+                    </div>
+                  ) : (
+                    /* Producto sin variantes: diseño plano y directo */
+                    (() => {
+                      const v = grupo.variantes[0];
+                      const cantVar = carrito[v.id] ?? 0;
+                      const sinStock = !v.es_servicio && v.stock <= 0;
+
+                      return (
+                        <button
+                          type="button"
+                          disabled={sinStock}
+                          onClick={() => agregarProducto(v.productoOriginal)}
+                          className="group flex w-full items-center justify-between gap-3 border-t border-line/60 pt-3 text-left transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <div>
+                            <span className="block font-mono text-xl font-bold text-bone tabular-nums">
+                              {soles(v.precio)}
+                            </span>
+                            <span className="mt-0.5 block text-[11px] tabular-nums">
+                              {v.es_servicio ? (
+                                <span className="text-emerald-400">Acceso inmediato</span>
+                              ) : sinStock ? (
+                                <span className="font-bold text-bad">Agotado</span>
+                              ) : v.stock <= 5 ? (
+                                <span className="font-semibold text-warn">Quedan {v.stock}</span>
+                              ) : (
+                                <span className="text-muted">{v.stock} disp.</span>
+                              )}
+                            </span>
+                          </div>
+                          <span
+                            className={`btn !min-h-9 !px-3.5 text-xs font-semibold ${
+                              cantVar > 0
+                                ? 'btn-primary'
+                                : 'btn-secondary group-hover:border-brand/60 group-hover:text-brand'
+                            }`}
+                          >
+                            <Plus size={14} strokeWidth={2.25} />
+                            {cantVar > 0 ? '+1' : 'Agregar'}
+                          </span>
+                        </button>
+                      );
+                    })()
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* Barra fija inferior de cobro rápido en 2 toques */}
+      {/* Tarjeta sticky de cobro rápido contenida dentro del área principal (no pisa la barra lateral) */}
       {itemsSeleccionados.length > 0 && !modalTicketAbierto && (
-        <Portal>
-          <div
-            role="region"
-            aria-label="Cobro rápido de productos"
-            className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-brand/80 bg-surface/95 px-4 py-3 shadow-2xl backdrop-blur-md"
-          >
-            <div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex min-w-0 items-center justify-between gap-3 sm:justify-start">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand font-mono text-sm font-bold text-ink tabular-nums">
-                    {totalItems}
-                  </span>
-                  <div className="min-w-0">
-                    {itemsSeleccionados.length === 1 ? (
-                      <div className="flex items-center gap-2">
-                        <p className="truncate text-sm font-semibold text-bone">
-                          {itemsSeleccionados[0].cantidad}× {itemsSeleccionados[0].producto.nombre}
-                        </p>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => sumar(itemsSeleccionados[0].producto, -1)}
-                            className="btn btn-ghost !min-h-7 !px-1.5 hover:bg-bad/20 hover:text-bad"
-                            aria-label="Quitar uno"
-                          >
-                            <Minus size={13} strokeWidth={2} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => sumar(itemsSeleccionados[0].producto, 1)}
-                            className="btn btn-ghost !min-h-7 !px-1.5 hover:bg-brand/20 hover:text-brand"
-                            aria-label="Sumar uno"
-                          >
-                            <Plus size={13} strokeWidth={2} />
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
+        <div
+          role="region"
+          aria-label="Cobro rápido de productos"
+          className="sticky bottom-20 z-30 rounded-2xl border-2 border-brand/70 bg-surface/95 px-4 py-3.5 shadow-[0_14px_40px_rgba(0,0,0,0.7)] backdrop-blur-md md:bottom-5"
+        >
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex min-w-0 items-center justify-between gap-3 lg:justify-start">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand font-mono text-sm font-bold text-ink tabular-nums">
+                  {totalItems}
+                </span>
+                <div className="min-w-0">
+                  {itemsSeleccionados.length === 1 ? (
+                    <div className="flex items-center gap-2">
                       <p className="truncate text-sm font-semibold text-bone">
-                        {itemsSeleccionados
-                          .map((it) => `${it.cantidad}× ${it.nombreBase}`)
-                          .join(' · ')}
+                        {itemsSeleccionados[0].cantidad}× {itemsSeleccionados[0].producto.nombre}
                       </p>
-                    )}
-                    <p className="font-mono text-xl font-bold text-bone tabular-nums">
-                      {soles(total)}
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => sumar(itemsSeleccionados[0].producto, -1)}
+                          className="btn btn-ghost !min-h-7 !px-1.5 hover:bg-bad/20 hover:text-bad"
+                          aria-label="Quitar uno"
+                        >
+                          <Minus size={13} strokeWidth={2} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => sumar(itemsSeleccionados[0].producto, 1)}
+                          className="btn btn-ghost !min-h-7 !px-1.5 hover:bg-brand/20 hover:text-brand"
+                          aria-label="Sumar uno"
+                        >
+                          <Plus size={13} strokeWidth={2} />
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="truncate text-sm font-semibold text-bone">
+                      {itemsSeleccionados
+                        .map((it) => `${it.cantidad}× ${it.nombreBase}`)
+                        .join(' · ')}
                     </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={limpiarCarrito}
-                  title="Vaciar carrito"
-                  className="inline-flex shrink-0 items-center gap-1 rounded px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-bad/15 hover:text-bad"
-                >
-                  <Trash2 size={14} strokeWidth={1.75} />
-                  <span className="hidden sm:inline">Vaciar</span>
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {error && (
-                  <p role="alert" className="w-full text-xs font-medium text-bad sm:w-auto sm:max-w-xs">
-                    {error}
+                  )}
+                  <p className="font-mono text-xl font-bold text-bone tabular-nums">
+                    {soles(total)}
                   </p>
-                )}
-                <button
-                  type="button"
-                  disabled={enviando}
-                  onClick={() => void cobrar('Efectivo')}
-                  className="btn btn-enter !min-h-11 flex-1 !px-4 text-sm font-bold tabular-nums sm:flex-none"
-                >
-                  {metodoEnviando === 'Efectivo' ? (
-                    <Loader2 size={16} strokeWidth={2} className="animate-spin" />
-                  ) : (
-                    <Banknote size={16} strokeWidth={2} />
-                  )}
-                  Efectivo · {soles(total)}
-                </button>
-                <button
-                  type="button"
-                  disabled={enviando}
-                  onClick={() => void cobrar('Yape')}
-                  className="btn !min-h-11 flex-1 bg-purple-600 !px-4 text-sm font-bold text-white hover:bg-purple-500 tabular-nums sm:flex-none"
-                >
-                  {metodoEnviando === 'Yape' ? (
-                    <Loader2 size={16} strokeWidth={2} className="animate-spin" />
-                  ) : (
-                    <Check size={16} strokeWidth={2.25} />
-                  )}
-                  Yape · {soles(total)}
-                </button>
-                <button
-                  type="button"
-                  disabled={enviando}
-                  onClick={() => setModalTicketAbierto(true)}
-                  className="btn btn-secondary !min-h-11 !px-3 text-xs"
-                >
-                  Más opciones
-                </button>
+                </div>
               </div>
+
+              <button
+                type="button"
+                onClick={limpiarCarrito}
+                title="Vaciar carrito"
+                className="inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-bad/15 hover:text-bad"
+              >
+                <Trash2 size={14} strokeWidth={1.75} />
+                <span className="hidden sm:inline">Vaciar</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {error && (
+                <p role="alert" className="w-full text-xs font-medium text-bad sm:w-auto sm:max-w-xs">
+                  {error}
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={enviando}
+                onClick={() => void cobrar('Efectivo')}
+                className="btn btn-enter !min-h-11 flex-1 !px-4 text-sm font-bold tabular-nums sm:flex-none"
+              >
+                {metodoEnviando === 'Efectivo' ? (
+                  <Loader2 size={16} strokeWidth={2} className="animate-spin" />
+                ) : (
+                  <Banknote size={16} strokeWidth={2} />
+                )}
+                Efectivo · {soles(total)}
+              </button>
+              <button
+                type="button"
+                disabled={enviando}
+                onClick={() => void cobrar('Yape')}
+                className="btn !min-h-11 flex-1 bg-purple-600 !px-4 text-sm font-bold text-white hover:bg-purple-500 tabular-nums sm:flex-none"
+              >
+                {metodoEnviando === 'Yape' ? (
+                  <Loader2 size={16} strokeWidth={2} className="animate-spin" />
+                ) : (
+                  <Check size={16} strokeWidth={2.25} />
+                )}
+                Yape · {soles(total)}
+              </button>
+              <button
+                type="button"
+                disabled={enviando}
+                onClick={() => setModalTicketAbierto(true)}
+                className="btn btn-secondary !min-h-11 !px-3 text-xs"
+              >
+                Más opciones
+              </button>
             </div>
           </div>
-        </Portal>
+        </div>
       )}
 
       {/* Ventana flotante del Ticket de venta (se abre al agregar un producto) */}
