@@ -276,7 +276,7 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
   return (
     <section
       aria-label="Mostrador de ventas"
-      className="space-y-4 pb-4"
+      className={`space-y-4 ${itemsSeleccionados.length > 0 ? 'pb-32' : 'pb-4'}`}
     >
       {/* Barra superior unificada: categorías + buscador y ticket */}
       <div className="flex flex-col gap-3 border-b border-line/60 pb-3 lg:flex-row lg:items-center lg:justify-between">
@@ -501,111 +501,115 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
         )}
       </div>
 
-      {/* Tarjeta sticky de cobro rápido contenida dentro del área principal (no pisa la barra lateral) */}
+      {/* Barra flotante siempre visible sin scrollear, alineada al área principal sin pisar la barra lateral */}
       {itemsSeleccionados.length > 0 && !modalTicketAbierto && (
-        <div
-          role="region"
-          aria-label="Cobro rápido de productos"
-          className="sticky bottom-20 z-30 rounded-2xl border-2 border-brand/70 bg-surface/95 px-4 py-3.5 shadow-[0_14px_40px_rgba(0,0,0,0.7)] backdrop-blur-md md:bottom-5"
-        >
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex min-w-0 items-center justify-between gap-3 lg:justify-start">
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand font-mono text-sm font-bold text-ink tabular-nums">
-                  {totalItems}
-                </span>
-                <div className="min-w-0">
-                  {itemsSeleccionados.length === 1 ? (
-                    <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-semibold text-bone">
-                        {itemsSeleccionados[0].cantidad}× {itemsSeleccionados[0].producto.nombre}
+        <Portal>
+          <div className="pointer-events-none fixed bottom-20 left-3 right-3 z-30 transition-[left] duration-200 ease-out md:bottom-5 md:left-[calc(var(--sidebar-w,256px)+1.5rem)] md:right-6">
+            <div
+              role="region"
+              aria-label="Cobro rápido de productos"
+              className="pointer-events-auto mx-auto max-w-5xl rounded-2xl border-2 border-brand/75 bg-surface/95 px-4 py-3.5 shadow-[0_14px_40px_rgba(0,0,0,0.75)] backdrop-blur-md"
+            >
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex min-w-0 items-center justify-between gap-3 lg:justify-start">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand font-mono text-sm font-bold text-ink tabular-nums">
+                      {totalItems}
+                    </span>
+                    <div className="min-w-0">
+                      {itemsSeleccionados.length === 1 ? (
+                        <div className="flex items-center gap-2">
+                          <p className="truncate text-sm font-semibold text-bone">
+                            {itemsSeleccionados[0].cantidad}× {itemsSeleccionados[0].producto.nombre}
+                          </p>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => sumar(itemsSeleccionados[0].producto, -1)}
+                              className="btn btn-ghost !min-h-7 !px-1.5 hover:bg-bad/20 hover:text-bad"
+                              aria-label="Quitar uno"
+                            >
+                              <Minus size={13} strokeWidth={2} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => sumar(itemsSeleccionados[0].producto, 1)}
+                              className="btn btn-ghost !min-h-7 !px-1.5 hover:bg-brand/20 hover:text-brand"
+                              aria-label="Sumar uno"
+                            >
+                              <Plus size={13} strokeWidth={2} />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="truncate text-sm font-semibold text-bone">
+                          {itemsSeleccionados
+                            .map((it) => `${it.cantidad}× ${it.nombreBase}`)
+                            .join(' · ')}
+                        </p>
+                      )}
+                      <p className="font-mono text-xl font-bold text-bone tabular-nums">
+                        {soles(total)}
                       </p>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => sumar(itemsSeleccionados[0].producto, -1)}
-                          className="btn btn-ghost !min-h-7 !px-1.5 hover:bg-bad/20 hover:text-bad"
-                          aria-label="Quitar uno"
-                        >
-                          <Minus size={13} strokeWidth={2} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => sumar(itemsSeleccionados[0].producto, 1)}
-                          className="btn btn-ghost !min-h-7 !px-1.5 hover:bg-brand/20 hover:text-brand"
-                          aria-label="Sumar uno"
-                        >
-                          <Plus size={13} strokeWidth={2} />
-                        </button>
-                      </div>
                     </div>
-                  ) : (
-                    <p className="truncate text-sm font-semibold text-bone">
-                      {itemsSeleccionados
-                        .map((it) => `${it.cantidad}× ${it.nombreBase}`)
-                        .join(' · ')}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={limpiarCarrito}
+                    title="Vaciar carrito"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-bad/15 hover:text-bad"
+                  >
+                    <Trash2 size={14} strokeWidth={1.75} />
+                    <span className="hidden sm:inline">Vaciar</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {error && (
+                    <p role="alert" className="w-full text-xs font-medium text-bad sm:w-auto sm:max-w-xs">
+                      {error}
                     </p>
                   )}
-                  <p className="font-mono text-xl font-bold text-bone tabular-nums">
-                    {soles(total)}
-                  </p>
+                  <button
+                    type="button"
+                    disabled={enviando}
+                    onClick={() => void cobrar('Efectivo')}
+                    className="btn btn-enter !min-h-11 flex-1 !px-4 text-sm font-bold tabular-nums sm:flex-none"
+                  >
+                    {metodoEnviando === 'Efectivo' ? (
+                      <Loader2 size={16} strokeWidth={2} className="animate-spin" />
+                    ) : (
+                      <Banknote size={16} strokeWidth={2} />
+                    )}
+                    Efectivo · {soles(total)}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={enviando}
+                    onClick={() => void cobrar('Yape')}
+                    className="btn !min-h-11 flex-1 bg-purple-600 !px-4 text-sm font-bold text-white hover:bg-purple-500 tabular-nums sm:flex-none"
+                  >
+                    {metodoEnviando === 'Yape' ? (
+                      <Loader2 size={16} strokeWidth={2} className="animate-spin" />
+                    ) : (
+                      <Check size={16} strokeWidth={2.25} />
+                    )}
+                    Yape · {soles(total)}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={enviando}
+                    onClick={() => setModalTicketAbierto(true)}
+                    className="btn btn-secondary !min-h-11 !px-3 text-xs"
+                  >
+                    Más opciones
+                  </button>
                 </div>
               </div>
-
-              <button
-                type="button"
-                onClick={limpiarCarrito}
-                title="Vaciar carrito"
-                className="inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-bad/15 hover:text-bad"
-              >
-                <Trash2 size={14} strokeWidth={1.75} />
-                <span className="hidden sm:inline">Vaciar</span>
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {error && (
-                <p role="alert" className="w-full text-xs font-medium text-bad sm:w-auto sm:max-w-xs">
-                  {error}
-                </p>
-              )}
-              <button
-                type="button"
-                disabled={enviando}
-                onClick={() => void cobrar('Efectivo')}
-                className="btn btn-enter !min-h-11 flex-1 !px-4 text-sm font-bold tabular-nums sm:flex-none"
-              >
-                {metodoEnviando === 'Efectivo' ? (
-                  <Loader2 size={16} strokeWidth={2} className="animate-spin" />
-                ) : (
-                  <Banknote size={16} strokeWidth={2} />
-                )}
-                Efectivo · {soles(total)}
-              </button>
-              <button
-                type="button"
-                disabled={enviando}
-                onClick={() => void cobrar('Yape')}
-                className="btn !min-h-11 flex-1 bg-purple-600 !px-4 text-sm font-bold text-white hover:bg-purple-500 tabular-nums sm:flex-none"
-              >
-                {metodoEnviando === 'Yape' ? (
-                  <Loader2 size={16} strokeWidth={2} className="animate-spin" />
-                ) : (
-                  <Check size={16} strokeWidth={2.25} />
-                )}
-                Yape · {soles(total)}
-              </button>
-              <button
-                type="button"
-                disabled={enviando}
-                onClick={() => setModalTicketAbierto(true)}
-                className="btn btn-secondary !min-h-11 !px-3 text-xs"
-              >
-                Más opciones
-              </button>
             </div>
           </div>
-        </div>
+        </Portal>
       )}
 
       {/* Ventana flotante del Ticket de venta (se abre al agregar un producto) */}

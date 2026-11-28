@@ -123,6 +123,13 @@ export function PanelShell({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    document.documentElement.style.setProperty('--sidebar-w', colapsado ? '92px' : '256px');
+    return () => {
+      document.documentElement.style.removeProperty('--sidebar-w');
+    };
+  }, [colapsado]);
+
   function alternarSidebar() {
     setColapsado((prev) => {
       const sig = !prev;
