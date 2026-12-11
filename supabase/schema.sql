@@ -397,8 +397,9 @@ begin
 
   if v_plan.duracion_dias = 365 then
     v_fecha_fin := (p_fecha_inicio + interval '12 months')::date;
-  elsif v_plan.duracion_dias >= 30 and v_plan.duracion_dias % 30 = 0 then
-    v_fecha_fin := (p_fecha_inicio + make_interval(months => (v_plan.duracion_dias / 30)))::date;
+  elsif v_plan.duracion_dias >= 30 then
+    v_fecha_fin := ((p_fecha_inicio + make_interval(months => (v_plan.duracion_dias / 30)))::date
+                    + (v_plan.duracion_dias % 30));
   else
     v_fecha_fin := p_fecha_inicio + v_plan.duracion_dias;
   end if;

@@ -20,6 +20,11 @@ interface Props {
   onSaved: (mensaje: string) => void;
 }
 
+function anioFechaValido(fechaISO: string): boolean {
+  const y = Number(fechaISO.slice(0, 4));
+  return /^\d{4}-\d{2}-\d{2}$/.test(fechaISO) && y >= 2020 && y <= 2035;
+}
+
 export function EditMembershipModal({
   gymId,
   socioNombre,
@@ -98,6 +103,10 @@ export function EditMembershipModal({
       setError('Completa las fechas de inicio y vencimiento');
       return;
     }
+    if (!anioFechaValido(fechaInicio) || !anioFechaValido(fechaFin)) {
+      setError('Revisa el año de las fechas ingresadas (entre 2020 y 2035)');
+      return;
+    }
     if (fechaFin < fechaInicio) {
       setError('La fecha de vencimiento no puede ser anterior al inicio');
       return;
@@ -132,7 +141,7 @@ export function EditMembershipModal({
           role="dialog"
           aria-modal="true"
           aria-labelledby="editar-membresia-titulo"
-          className="modal-animate max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-lg border border-line bg-surface"
+          className="modal-animate max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-line bg-surface"
         >
           <header className="flex items-start justify-between border-b border-line/80 px-5 py-4">
             <div>
@@ -155,9 +164,10 @@ export function EditMembershipModal({
               <>
                 <fieldset>
                   <legend className="label">Plan asignado</legend>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {planes.map((p) => {
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {planes.map((p, idx) => {
                       const activo = planId === p.id;
+                      const esUltimoImpar = planes.length % 2 === 1 && idx === planes.length - 1;
                       return (
                         <button
                           key={p.id}
@@ -169,21 +179,23 @@ export function EditMembershipModal({
                             }
                           }}
                           aria-pressed={activo}
-                          className={`rounded-md px-3 py-2 text-left transition-colors ${
+                          className={`rounded-md px-3.5 py-2.5 text-left transition-colors ${
+                            esUltimoImpar ? 'sm:col-span-2' : ''
+                          } ${
                             activo
                               ? 'bg-surface-2 ring-1 ring-brand'
                               : 'bg-surface-2/60 hover:bg-surface-2'
                           }`}
                         >
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="truncate text-xs font-semibold text-bone sm:text-sm">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-xs font-semibold leading-snug text-bone sm:text-sm">
                               {p.nombre}
                             </span>
-                            <span className="shrink-0 text-xs font-bold text-bone tabular-nums sm:text-sm">
+                            <span className="shrink-0 whitespace-nowrap text-xs font-bold text-bone tabular-nums sm:text-sm">
                               {soles(p.precio)}
                             </span>
                           </div>
-                          <span className="block text-[11px] text-muted">
+                          <span className="mt-0.5 block text-[11px] text-muted">
                             {p.duracion_dias === 1 ? '1 día' : `${p.duracion_dias} días`}
                           </span>
                         </button>
@@ -200,12 +212,14 @@ export function EditMembershipModal({
                     <input
                       id="edit-mem-inicio"
                       type="date"
+                      min="2020-01-01"
+                      max="2035-12-31"
                       required
                       value={fechaInicio}
                       onChange={(e) => {
                         const nuevaIni = e.target.value;
                         setFechaInicio(nuevaIni);
-                        if (planSeleccionado && nuevaIni) {
+                        if (planSeleccionado && nuevaIni && anioFechaValido(nuevaIni)) {
                           setFechaFin(calcularFechaFinPlan(nuevaIni, planSeleccionado.duracion_dias));
                         }
                       }}
@@ -219,6 +233,8 @@ export function EditMembershipModal({
                     <input
                       id="edit-mem-fin"
                       type="date"
+                      min="2020-01-01"
+                      max="2035-12-31"
                       required
                       value={fechaFin}
                       onChange={(e) => setFechaFin(e.target.value)}

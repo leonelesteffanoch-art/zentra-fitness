@@ -34,6 +34,11 @@ interface LineaPago {
 
 const METODOS: MetodoPago[] = ['Efectivo', 'Yape', 'Plin', 'Tarjeta'];
 
+function anioFechaValido(fechaISO: string): boolean {
+  const y = Number(fechaISO.slice(0, 4));
+  return /^\d{4}-\d{2}-\d{2}$/.test(fechaISO) && y >= 2020 && y <= 2035;
+}
+
 function inicioSugerido(socio: SocioEstado): string {
   if (socio.fecha_fin && socio.dias_restantes !== null && socio.dias_restantes >= 0) {
     return socio.fecha_fin;
@@ -48,6 +53,7 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
 
   // Modo migración / ya pagado en sistema anterior
   const [esMigracion, setEsMigracion] = useState(false);
+  const [autoMigracion, setAutoMigracion] = useState(false);
   const [fechaFinCustom, setFechaFinCustom] = useState('');
   const [saldoMigracion, setSaldoMigracion] = useState('0');
 
@@ -87,8 +93,14 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
   const motivoBloqueo = (() => {
     if (modo === 'renovar' && !plan) return 'Elige un plan';
 
+    if (modo === 'renovar' && (!fechaInicio || !anioFechaValido(fechaInicio))) {
+      return 'Revisa el año de la fecha de inicio';
+    }
+
     if (modo === 'renovar' && esMigracion) {
-      if (!fechaInicio || !fechaFinEfectiva) return 'Completa las fechas de inicio y fin';
+      if (!fechaFinEfectiva || !anioFechaValido(fechaFinEfectiva)) {
+        return 'Revisa el año de la fecha de vencimiento';
+      }
       if (fechaFinEfectiva < fechaInicio) {
         return 'La fecha de vencimiento no puede ser anterior a la de inicio';
       }
@@ -178,7 +190,7 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
           role="dialog"
           aria-modal="true"
           aria-labelledby="cobro-titulo"
-          className="modal-animate max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-lg border border-line bg-surface"
+          className="modal-animate max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-line bg-surface"
         >
         <header className="flex items-start justify-between border-b border-line/80 p-5">
           <div>
@@ -210,8 +222,9 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
                   <Loader2 className="animate-spin text-muted" strokeWidth={1.5} />
                 ) : (
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {planes.map((p) => {
+                    {planes.map((p, idx) => {
                       const activo = planId === p.id;
+                      const esUltimoImpar = planes.length % 2 === 1 && idx === planes.length - 1;
                       return (
                         <button
                           key={p.id}
@@ -224,14 +237,18 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
                           }}
                           aria-pressed={activo}
                           className={`rounded-md p-3.5 text-left transition-colors ${
+                            esUltimoImpar ? 'sm:col-span-2' : ''
+                          } ${
                             activo
                               ? 'bg-surface-2 ring-1 ring-brand'
                               : 'bg-surface-2/60 hover:bg-surface-2'
                           }`}
                         >
-                          <div className="flex items-baseline justify-between">
-                            <span className="font-semibold text-bone">{p.nombre}</span>
-                            <span className="text-base font-bold text-bone tabular-nums">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-sm font-semibold leading-snug text-bone">
+                              {p.nombre}
+                            </span>
+                            <span className="shrink-0 whitespace-nowrap text-base font-bold text-bone tabular-nums">
                               {soles(p.precio)}
                             </span>
                           </div>
@@ -253,12 +270,24 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
                   <input
                     id="fecha-inicio"
                     type="date"
+                    min="2020-01-01"
+                    max="2035-12-31"
                     value={fechaInicio}
                     onChange={(e) => {
                       const nuevaIni = e.target.value;
                       setFechaInicio(nuevaIni);
-                      if (plan && nuevaIni) {
+                      if (plan && nuevaIni && anioFechaValido(nuevaIni)) {
                         setFechaFinCustom(calcularFechaFinPlan(nuevaIni, plan.duracion_dias));
+                      }
+                      if (nuevaIni && anioFechaValido(nuevaIni)) {
+                        const diasAtras = diffDiasISO(hoyLima(), nuevaIni);
+                        if (diasAtras > 2) {
+                          setEsMigracion(true);
+                          setAutoMigracion(true);
+                        } else if (autoMigracion) {
+                          setEsMigracion(false);
+                          setAutoMigracion(false);
+                        }
                       }
                     }}
                     className="field font-mono"
@@ -297,6 +326,8 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
                     <input
                       id="fecha-fin-migracion"
                       type="date"
+                      min="2020-01-01"
+                      max="2035-12-31"
                       value={fechaFinCustom || fechaFinCalculada}
                       onChange={(e) => setFechaFinCustom(e.target.value)}
                       className="field font-mono"
@@ -317,6 +348,7 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
                     onChange={(e) => {
                       const activado = e.target.checked;
                       setEsMigracion(activado);
+                      setAutoMigracion(false);
                       if (activado && plan) {
                         setFechaFinCustom(calcularFechaFinPlan(fechaInicio, plan.duracion_dias));
                       }
@@ -334,6 +366,13 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
                     </span>
                   </div>
                 </label>
+
+                {esMigracion && autoMigracion && (
+                  <p className="mt-2.5 rounded border-l-2 border-warn bg-warn/10 px-2.5 py-1.5 text-[11px] text-bone">
+                    Activado automáticamente porque la fecha de inicio es de hace más de 2 días
+                    (desmárcalo si el cobro sí entró hoy).
+                  </p>
+                )}
 
                 {esMigracion && (
                   <div className="mt-3 border-t border-line/60 pt-3">
@@ -487,7 +526,10 @@ export function QuickPaymentModal({ modo, socio, gymId, hayTurno, onClose, onDon
             </>
           )}
 
-          {(error || (motivoBloqueo && (esMigracion ? Boolean(plan) : pagado > total))) && (
+          {(error ||
+            (motivoBloqueo &&
+              (Boolean(plan) &&
+                (!anioFechaValido(fechaInicio) || esMigracion || pagado > total)))) && (
             <p
               role="alert"
               className="rounded-md border-l-2 border-bad bg-bad/10 px-3 py-2 text-xs text-bad"

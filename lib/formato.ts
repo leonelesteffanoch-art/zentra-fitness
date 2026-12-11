@@ -16,18 +16,19 @@ export function sumarDias(fecha: string, dias: number): string {
 
 /**
  * Calcula la fecha de vencimiento de un plan.
- * Para planes mensuales (múltiplos de 30 días o 365 días = 12 meses), conserva el día del mes
- * calendario (ej: 07/08 + 2 meses = 07/10; 31/01 + 1 mes = 28/02).
+ * Para planes de 30+ días (o 365 días = 12 meses), suma los meses calendario completos
+ * conservando el día del mes y luego agrega los días extra (ej: 105 días = 3 meses + 15 días).
  */
 export function calcularFechaFinPlan(fechaInicio: string, duracionDias: number): string {
   const meses =
     duracionDias === 365
       ? 12
-      : duracionDias >= 30 && duracionDias % 30 === 0
-      ? duracionDias / 30
+      : duracionDias >= 30
+      ? Math.floor(duracionDias / 30)
       : 0;
   if (meses === 0) return sumarDias(fechaInicio, duracionDias);
 
+  const diasExtra = duracionDias === 365 ? 0 : duracionDias % 30;
   const [y, m, d] = fechaInicio.split('-').map(Number);
   if (!y || !m || !d) return fechaInicio;
 
@@ -39,7 +40,8 @@ export function calcularFechaFinPlan(fechaInicio: string, duracionDias: number):
 
   const mm = String(mesDest + 1).padStart(2, '0');
   const dd = String(diaDest).padStart(2, '0');
-  return `${anioDest}-${mm}-${dd}`;
+  const fechaMeses = `${anioDest}-${mm}-${dd}`;
+  return diasExtra > 0 ? sumarDias(fechaMeses, diasExtra) : fechaMeses;
 }
 
 /** Diferencia en días exactos (fechaFin - fechaBase) usando fechas YYYY-MM-DD. */

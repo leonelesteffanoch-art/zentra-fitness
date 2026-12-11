@@ -85,6 +85,11 @@ interface Props {
 
 const METODOS: MetodoPago[] = ['Efectivo', 'Yape', 'Plin', 'Tarjeta'];
 
+function anioFechaValido(fechaISO: string): boolean {
+  const y = Number(fechaISO.slice(0, 4));
+  return /^\d{4}-\d{2}-\d{2}$/.test(fechaISO) && y >= 2020 && y <= 2035;
+}
+
 export function MemberFormModal({
   gymId,
   userId,
@@ -121,6 +126,7 @@ export function MemberFormModal({
   const [fechaInicio, setFechaInicio] = useState(borrador?.fechaInicio ?? hoyLima());
   const [fechaFinCustom, setFechaFinCustom] = useState(borrador?.fechaFinCustom ?? '');
   const [cobroHoy, setCobroHoy] = useState(borrador?.cobroHoy ?? true);
+  const [autoCambioAnterior, setAutoCambioAnterior] = useState(false);
   const [saldoAnterior, setSaldoAnterior] = useState(borrador?.saldoAnterior ?? '0');
   const [tipoCobro, setTipoCobro] = useState<TipoCobro>(borrador?.tipoCobro ?? 'completo');
   const [metodoUnico, setMetodoUnico] = useState<MetodoPago>(borrador?.metodoUnico ?? 'Efectivo');
@@ -263,12 +269,16 @@ export function MemberFormModal({
         setError('Elige un plan para asignar la membresía');
         return;
       }
-      if (!fechaInicio) {
-        setError('Ingresa la fecha de inicio');
+      if (!fechaInicio || !anioFechaValido(fechaInicio)) {
+        setError('Revisa el año de la fecha de inicio');
         return;
       }
       if (!cobroHoy) {
-        if (!fechaFinEfectiva || fechaFinEfectiva < fechaInicio) {
+        if (!fechaFinEfectiva || !anioFechaValido(fechaFinEfectiva)) {
+          setError('Revisa el año de la fecha de vencimiento');
+          return;
+        }
+        if (fechaFinEfectiva < fechaInicio) {
           setError('La fecha de vencimiento no puede ser anterior a la de inicio');
           return;
         }
@@ -432,7 +442,7 @@ export function MemberFormModal({
           aria-modal="true"
           aria-labelledby="socio-modal-titulo"
           className={`modal-animate max-h-[94vh] w-full overflow-y-auto rounded-lg border border-line bg-surface ${
-            layoutAmplio ? 'max-w-4xl' : 'max-w-md'
+            layoutAmplio ? 'max-w-5xl' : 'max-w-md'
           }`}
         >
           <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line/80 px-5 py-3.5">
@@ -663,9 +673,10 @@ export function MemberFormModal({
                         <Loader2 size={15} className="animate-spin" /> Cargando planes...
                       </div>
                     ) : (
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {planes.map((p) => {
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {planes.map((p, idx) => {
                           const activo = planId === p.id;
+                          const esUltimoImpar = planes.length % 2 === 1 && idx === planes.length - 1;
                           return (
                             <button
                               key={p.id}
@@ -686,21 +697,23 @@ export function MemberFormModal({
                                 }
                               }}
                               aria-pressed={activo}
-                              className={`rounded-md px-3 py-2 text-left transition-colors ${
+                              className={`rounded-md px-3.5 py-2.5 text-left transition-colors ${
+                                esUltimoImpar ? 'sm:col-span-2' : ''
+                              } ${
                                 activo
                                   ? 'bg-surface-2 ring-1 ring-brand'
                                   : 'bg-surface-2/60 hover:bg-surface-2'
                               }`}
                             >
-                              <div className="flex items-baseline justify-between gap-2">
-                                <span className="truncate text-xs font-semibold text-bone sm:text-sm">
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="text-xs font-semibold leading-snug text-bone sm:text-[13px]">
                                   {p.nombre}
                                 </span>
-                                <span className="shrink-0 text-xs font-bold text-bone tabular-nums sm:text-sm">
+                                <span className="shrink-0 whitespace-nowrap text-xs font-bold text-bone tabular-nums sm:text-sm">
                                   {soles(p.precio)}
                                 </span>
                               </div>
-                              <span className="block text-[11px] text-muted">
+                              <span className="mt-0.5 block text-[11px] text-muted">
                                 {p.duracion_dias === 1 ? '1 día' : `${p.duracion_dias} días`}
                               </span>
                             </button>
@@ -718,14 +731,26 @@ export function MemberFormModal({
                       <input
                         id="nuevo-fecha-inicio"
                         type="date"
+                        min="2020-01-01"
+                        max="2035-12-31"
                         value={fechaInicio}
                         onChange={(e) => {
                           const nuevaIni = e.target.value;
                           setFechaInicio(nuevaIni);
-                          if (plan && nuevaIni) {
+                          if (plan && nuevaIni && anioFechaValido(nuevaIni)) {
                             setFechaFinCustom(
                               calcularFechaFinPlan(nuevaIni, plan.duracion_dias)
                             );
+                          }
+                          if (nuevaIni && anioFechaValido(nuevaIni)) {
+                            const diasAtras = diffDiasISO(hoyLima(), nuevaIni);
+                            if (diasAtras > 2) {
+                              setCobroHoy(false);
+                              setAutoCambioAnterior(true);
+                            } else if (autoCambioAnterior) {
+                              setCobroHoy(true);
+                              setAutoCambioAnterior(false);
+                            }
                           }
                         }}
                         className="field !min-h-9 !py-1.5 font-mono"
@@ -767,6 +792,7 @@ export function MemberFormModal({
                         aria-pressed={cobroHoy}
                         onClick={() => {
                           setCobroHoy(true);
+                          setAutoCambioAnterior(false);
                           setError(null);
                         }}
                         className={`btn btn-secondary !h-auto flex-col items-start gap-0.5 !px-3 !py-2 text-left ${
@@ -787,6 +813,7 @@ export function MemberFormModal({
                         aria-pressed={!cobroHoy}
                         onClick={() => {
                           setCobroHoy(false);
+                          setAutoCambioAnterior(false);
                           setError(null);
                           if (plan && fechaInicio && !fechaFinCustom) {
                             setFechaFinCustom(
@@ -818,6 +845,13 @@ export function MemberFormModal({
 
                   {!cobroHoy ? (
                     <div className="space-y-3 rounded-md border border-warn/40 bg-warn/5 p-3.5">
+                      {autoCambioAnterior && (
+                        <p className="rounded border-l-2 border-warn bg-warn/15 px-2.5 py-1.5 text-[11px] text-bone">
+                          Se marcó automáticamente <strong className="text-warn">Ya pagó antes</strong> porque
+                          la fecha de inicio es de hace más de 2 días. Si el pago sí entró hoy, toca{' '}
+                          <strong>Pagó hoy</strong>.
+                        </p>
+                      )}
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div>
                           <label htmlFor="nuevo-fecha-fin-custom" className="label">
@@ -826,6 +860,8 @@ export function MemberFormModal({
                           <input
                             id="nuevo-fecha-fin-custom"
                             type="date"
+                            min="2020-01-01"
+                            max="2035-12-31"
                             value={fechaFinCustom || fechaFinCalculada}
                             onChange={(e) => setFechaFinCustom(e.target.value)}
                             className="field !min-h-9 !py-1.5 font-mono"
