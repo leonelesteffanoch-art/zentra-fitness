@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Boxes,
@@ -9,6 +9,7 @@ import {
   PackagePlus,
   Percent,
   Plus,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
@@ -77,6 +78,46 @@ export function CatalogManager({ gymId, planes, productos, onUpdated, onError }:
   const [cantReponer, setCantReponer] = useState('12');
   const [costoReponer, setCostoReponer] = useState('');
   const [reponiendo, setReponiendo] = useState(false);
+
+  // --- Filtros de catálogo ---
+  const [busquedaProd, setBusquedaProd] = useState('');
+  const [catFiltro, setCatFiltro] = useState<string>('todos');
+  const [soloStockBajo, setSoloStockBajo] = useState(false);
+  const [verInactivos, setVerInactivos] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (prodReponer) setProdReponer(null);
+      else if (planEliminar) setPlanEliminar(null);
+      else if (prodEliminar) setProdEliminar(null);
+      else if (mostrarFormPlan) setMostrarFormPlan(false);
+      else if (mostrarFormProd) setMostrarFormProd(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [prodReponer, planEliminar, prodEliminar, mostrarFormPlan, mostrarFormProd]);
+
+  const planesVisibles = useMemo(
+    () => (verInactivos ? planes : planes.filter((p) => p.activo)),
+    [planes, verInactivos]
+  );
+
+  const productosVisibles = useMemo(() => {
+    const q = busquedaProd.trim().toLowerCase();
+    return productos.filter((p) => {
+      if (!verInactivos && !p.activo) return false;
+      if (catFiltro !== 'todos' && p.categoria !== catFiltro) return false;
+      if (soloStockBajo && (p.es_servicio || p.stock > 5)) return false;
+      if (q && !p.nombre.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [productos, verInactivos, catFiltro, soloStockBajo, busquedaProd]);
+
+  const cantStockBajo = useMemo(
+    () => productos.filter((p) => p.activo && !p.es_servicio && p.stock <= 5).length,
+    [productos]
+  );
 
   function abrirNuevoPlan() {
     setPlanEditId(null);
@@ -260,11 +301,25 @@ export function CatalogManager({ gymId, planes, productos, onUpdated, onError }:
   }
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-2">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+        <span>Mostrando elementos activos de tu gimnasio.</span>
+        <label className="inline-flex cursor-pointer items-center gap-2">
+          <input
+            type="checkbox"
+            checked={verInactivos}
+            onChange={(e) => setVerInactivos(e.target.checked)}
+            className="accent-brand"
+          />
+          Mostrar archivados / inactivos
+        </label>
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-2">
       {/* 1. PLANES DE MEMBRESÍA */}
       <section aria-label="Planes de membresía" className="panel-card p-5">
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="section-title text-base">Planes de entrenamiento</h3>
+          <h3 className="section-title text-base">Planes de entrenamiento ({planesVisibles.length})</h3>
           <button
             type="button"
             onClick={abrirNuevoPlan}
@@ -274,114 +329,8 @@ export function CatalogManager({ gymId, planes, productos, onUpdated, onError }:
           </button>
         </div>
 
-        {mostrarFormPlan && (
-          <form onSubmit={guardarPlan} className="mb-5 space-y-3 rounded-md border border-line/70 bg-surface-2 p-4 text-sm">
-            <p className="text-xs font-semibold text-bone">
-              {planEditId ? 'Editar plan' : 'Crear nuevo plan'}
-            </p>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="sm:col-span-2">
-                <label htmlFor="plan-nombre" className="label">
-                  Nombre del plan
-                </label>
-                <input
-                  id="plan-nombre"
-                  type="text"
-                  required
-                  value={pNombre}
-                  onChange={(e) => setPNombre(e.target.value)}
-                  className="field !min-h-9"
-                  placeholder="Ej: Mensual (Diario)"
-                />
-              </div>
-              <div>
-                <label htmlFor="plan-precio" className="label">
-                  Precio (S/)
-                </label>
-                <input
-                  id="plan-precio"
-                  type="number"
-                  step="0.50"
-                  min="0"
-                  required
-                  value={pPrecio}
-                  onChange={(e) => setPPrecio(e.target.value)}
-                  className="field !min-h-9 tabular-nums"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label htmlFor="plan-dias" className="label">
-                  Duración (días)
-                </label>
-                <input
-                  id="plan-dias"
-                  type="number"
-                  min="1"
-                  required
-                  value={pDias}
-                  onChange={(e) => setPDias(e.target.value)}
-                  className="field !min-h-9 tabular-nums"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label htmlFor="plan-desc" className="label">
-                  Descripción corta (web)
-                </label>
-                <input
-                  id="plan-desc"
-                  type="text"
-                  value={pDesc}
-                  onChange={(e) => setPDesc(e.target.value)}
-                  className="field !min-h-9"
-                  placeholder="Ej: 30 días con ingreso todos los días"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
-              <label className="inline-flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={pVisible}
-                  onChange={(e) => setPVisible(e.target.checked)}
-                />
-                Mostrar en web
-              </label>
-              <label className="inline-flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={pActivo}
-                  onChange={(e) => setPActivo(e.target.checked)}
-                />
-                Activo
-              </label>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setMostrarFormPlan(false)}
-                className="btn btn-ghost !min-h-8 !px-3 !text-xs"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={guardandoPlan}
-                className="btn btn-primary !min-h-8 !px-4 !text-xs"
-              >
-                {guardandoPlan && <Loader2 size={14} strokeWidth={1.5} className="animate-spin" />}
-                Guardar plan
-              </button>
-            </div>
-          </form>
-        )}
-
-        <ul className="max-h-[430px] divide-y divide-line/70 overflow-y-auto border-t border-line/70 pr-1.5">
-          {planes.map((p) => (
+        <ul className="max-h-[470px] divide-y divide-line/70 overflow-y-auto border-t border-line/70 pr-1.5">
+          {planesVisibles.map((p) => (
             <li
               key={p.id}
               className={`flex items-center justify-between py-3 text-sm ${
@@ -430,11 +379,11 @@ export function CatalogManager({ gymId, planes, productos, onUpdated, onError }:
 
       {/* 2. PRODUCTOS DE MOSTRADOR */}
       <section aria-label="Productos de mostrador" className="panel-card p-5">
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-3 flex items-center justify-between gap-2">
           <div>
             <h3 className="section-title flex items-center gap-1.5 text-base">
               <Boxes size={16} className="text-brand" />
-              Productos e inventario
+              Productos e inventario ({productosVisibles.length})
             </h3>
             <p className="text-[11px] text-muted">
               Precios, costo de compra, márgenes y reposición de stock
@@ -449,158 +398,72 @@ export function CatalogManager({ gymId, planes, productos, onUpdated, onError }:
           </button>
         </div>
 
-        {mostrarFormProd && (
-          <form onSubmit={guardarProd} className="mb-5 space-y-3 rounded-md border border-line/70 bg-surface-2 p-4 text-sm">
-            <p className="text-xs font-semibold text-bone">
-              {prodEditId ? 'Editar producto' : 'Crear nuevo producto'}
-            </p>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="sm:col-span-2">
-                <label htmlFor="prod-nombre" className="label">
-                  Nombre
-                </label>
-                <input
-                  id="prod-nombre"
-                  type="text"
-                  required
-                  value={prNombre}
-                  onChange={(e) => setPrNombre(e.target.value)}
-                  className="field !min-h-9"
-                  placeholder="Ej: Agua Cielo"
-                />
-              </div>
-              <div>
-                <label htmlFor="prod-cat" className="label">
-                  Categoría
-                </label>
-                <select
-                  id="prod-cat"
-                  value={prCat}
-                  onChange={(e) => {
-                    const nuevaCat = e.target.value;
-                    setPrCat(nuevaCat);
-                    if (nuevaCat === 'Pases') {
-                      setPrServicio(true);
-                      setPrCosto('0');
-                    }
-                  }}
-                  className="field !min-h-9"
-                >
-                  {CATEGORIAS_PROD.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label htmlFor="prod-precio" className="label">
-                  Precio venta (S/)
-                </label>
-                <input
-                  id="prod-precio"
-                  type="number"
-                  step="0.10"
-                  min="0"
-                  required
-                  value={prPrecio}
-                  onChange={(e) => setPrPrecio(e.target.value)}
-                  className="field !min-h-9 tabular-nums"
-                />
-              </div>
-              <div>
-                <label htmlFor="prod-costo" className="label">
-                  Costo de compra (S/)
-                </label>
-                <input
-                  id="prod-costo"
-                  type="number"
-                  step="0.10"
-                  min="0"
-                  value={prCosto}
-                  onChange={(e) => setPrCosto(e.target.value)}
-                  className="field !min-h-9 tabular-nums"
-                  placeholder="0.00"
-                />
-              </div>
-              {!prServicio && (
-                <div>
-                  <label htmlFor="prod-stock" className="label">
-                    Stock disponible
-                  </label>
-                  <input
-                    id="prod-stock"
-                    type="number"
-                    min="0"
-                    required
-                    value={prStock}
-                    onChange={(e) => setPrStock(e.target.value)}
-                    className="field !min-h-9 tabular-nums"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Estimador de margen en tiempo real */}
-            {(() => {
-              const pv = Number(prPrecio) || 0;
-              const pc = Number(prCosto) || 0;
-              const gan = pv - pc;
-              const pct = pc > 0 ? Math.round((gan / pc) * 100) : 100;
-              return (
-                <div className="rounded-md border border-line/50 bg-surface p-2.5 text-xs flex items-center justify-between">
-                  <span className="text-muted flex items-center gap-1">
-                    <Percent size={13} className="text-brand" /> Margen unitario proyectado:
-                  </span>
-                  <span className={`font-semibold tabular-nums ${gan >= 0 ? 'text-ok' : 'text-bad'}`}>
-                    {soles(gan)} ({pct >= 0 ? `+${pct}%` : `${pct}%`})
-                  </span>
-                </div>
-              );
-            })()}
-
-            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
-              <label className="inline-flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={prServicio}
-                  onChange={(e) => setPrServicio(e.target.checked)}
-                />
-                Es servicio (sin control de stock, ej. Pase por día)
-              </label>
-              <label className="inline-flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={prActivo}
-                  onChange={(e) => setPrActivo(e.target.checked)}
-                />
-                Activo
-              </label>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
+        {/* Buscador y filtros rápidos de productos */}
+        <div className="mb-3 space-y-2">
+          <div className="relative">
+            <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+            <input
+              type="text"
+              value={busquedaProd}
+              onChange={(e) => setBusquedaProd(e.target.value)}
+              placeholder="Buscar producto..."
+              className="field !min-h-8 !bg-surface-2 !pl-8 !pr-7 !text-xs"
+            />
+            {busquedaProd && (
               <button
                 type="button"
-                onClick={() => setMostrarFormProd(false)}
-                className="btn btn-ghost !min-h-8 !px-3 !text-xs"
+                onClick={() => setBusquedaProd('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-bone"
               >
-                Cancelar
+                <X size={13} />
               </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setCatFiltro('todos')}
+              className={`rounded px-2 py-1 font-medium transition-colors ${
+                catFiltro === 'todos' ? 'bg-bone text-ink' : 'bg-surface-2 text-muted hover:text-bone'
+              }`}
+            >
+              Todas
+            </button>
+            {CATEGORIAS_PROD.map((c) => (
               <button
-                type="submit"
-                disabled={guardandoProd}
-                className="btn btn-primary !min-h-8 !px-4 !text-xs"
+                key={c}
+                type="button"
+                onClick={() => setCatFiltro(c)}
+                className={`rounded px-2 py-1 font-medium transition-colors ${
+                  catFiltro === c ? 'bg-bone text-ink' : 'bg-surface-2 text-muted hover:text-bone'
+                }`}
               >
-                {guardandoProd && <Loader2 size={14} strokeWidth={1.5} className="animate-spin" />}
-                Guardar producto
+                {c}
               </button>
-            </div>
-          </form>
-        )}
+            ))}
+            {cantStockBajo > 0 && (
+              <button
+                type="button"
+                onClick={() => setSoloStockBajo((v) => !v)}
+                className={`ml-auto inline-flex items-center gap-1 rounded border px-2 py-1 font-medium transition-colors ${
+                  soloStockBajo
+                    ? 'border-warn bg-warn/15 text-warn'
+                    : 'border-line bg-surface-2 text-warn/90 hover:border-warn/60'
+                }`}
+              >
+                <AlertTriangle size={11} /> Stock bajo ({cantStockBajo})
+              </button>
+            )}
+          </div>
+        </div>
 
         <ul className="max-h-[430px] divide-y divide-line/70 overflow-y-auto border-t border-line/70 pr-1.5">
-          {productos.map((p) => {
+          {productosVisibles.length === 0 ? (
+            <li className="py-8 text-center text-xs text-muted">
+              No hay productos que coincidan con el filtro.
+            </li>
+          ) : (
+          productosVisibles.map((p) => {
             const esBajo = !p.es_servicio && p.stock <= 5;
             const esAgotado = !p.es_servicio && p.stock === 0;
             const costo = Number(p.costo) || 0;
@@ -690,14 +553,328 @@ export function CatalogManager({ gymId, planes, productos, onUpdated, onError }:
                 </div>
               </li>
             );
-          })}
+          })
+          )}
         </ul>
       </section>
+      </div>
+
+      {/* MODAL: Crear / Editar Plan */}
+      {mostrarFormPlan && (
+        <Portal>
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setMostrarFormPlan(false);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="panel-card modal-animate max-h-[90vh] w-full max-w-lg overflow-y-auto p-6 shadow-xl"
+            >
+              <div className="mb-4 flex items-center justify-between border-b border-line/60 pb-3">
+                <h3 className="text-base font-bold text-bone">
+                  {planEditId ? 'Editar plan de membresía' : 'Crear nuevo plan'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setMostrarFormPlan(false)}
+                  className="text-muted hover:text-bone"
+                  aria-label="Cerrar"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <form onSubmit={guardarPlan} className="space-y-3 text-sm">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <label htmlFor="plan-nombre" className="label">
+                      Nombre del plan
+                    </label>
+                    <input
+                      id="plan-nombre"
+                      type="text"
+                      required
+                      autoFocus
+                      value={pNombre}
+                      onChange={(e) => setPNombre(e.target.value)}
+                      className="field !min-h-9"
+                      placeholder="Ej: Mensual (Diario)"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="plan-precio" className="label">
+                      Precio (S/)
+                    </label>
+                    <input
+                      id="plan-precio"
+                      type="number"
+                      step="0.50"
+                      min="0"
+                      required
+                      value={pPrecio}
+                      onChange={(e) => setPPrecio(e.target.value)}
+                      className="field !min-h-9 tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <label htmlFor="plan-dias" className="label">
+                      Duración (días)
+                    </label>
+                    <input
+                      id="plan-dias"
+                      type="number"
+                      min="1"
+                      required
+                      value={pDias}
+                      onChange={(e) => setPDias(e.target.value)}
+                      className="field !min-h-9 tabular-nums"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="plan-desc" className="label">
+                      Descripción corta (web)
+                    </label>
+                    <input
+                      id="plan-desc"
+                      type="text"
+                      value={pDesc}
+                      onChange={(e) => setPDesc(e.target.value)}
+                      className="field !min-h-9"
+                      placeholder="Ej: 30 días con ingreso todos los días"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
+                  <label className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={pVisible}
+                      onChange={(e) => setPVisible(e.target.checked)}
+                    />
+                    Mostrar en web
+                  </label>
+                  <label className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={pActivo}
+                      onChange={(e) => setPActivo(e.target.checked)}
+                    />
+                    Activo
+                  </label>
+                </div>
+
+                <div className="flex justify-end gap-2 border-t border-line/60 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setMostrarFormPlan(false)}
+                    className="btn btn-ghost !min-h-8 !px-3 !text-xs"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={guardandoPlan}
+                    className="btn btn-primary !min-h-8 !px-4 !text-xs"
+                  >
+                    {guardandoPlan && <Loader2 size={14} strokeWidth={1.5} className="animate-spin" />}
+                    Guardar plan
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </Portal>
+      )}
+
+      {/* MODAL: Crear / Editar Producto */}
+      {mostrarFormProd && (
+        <Portal>
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setMostrarFormProd(false);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="panel-card modal-animate max-h-[90vh] w-full max-w-lg overflow-y-auto p-6 shadow-xl"
+            >
+              <div className="mb-4 flex items-center justify-between border-b border-line/60 pb-3">
+                <h3 className="text-base font-bold text-bone">
+                  {prodEditId ? 'Editar producto' : 'Crear nuevo producto'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setMostrarFormProd(false)}
+                  className="text-muted hover:text-bone"
+                  aria-label="Cerrar"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <form onSubmit={guardarProd} className="space-y-3 text-sm">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <label htmlFor="prod-nombre" className="label">
+                      Nombre
+                    </label>
+                    <input
+                      id="prod-nombre"
+                      type="text"
+                      required
+                      autoFocus
+                      value={prNombre}
+                      onChange={(e) => setPrNombre(e.target.value)}
+                      className="field !min-h-9"
+                      placeholder="Ej: Agua Cielo"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="prod-cat" className="label">
+                      Categoría
+                    </label>
+                    <select
+                      id="prod-cat"
+                      value={prCat}
+                      onChange={(e) => {
+                        const nuevaCat = e.target.value;
+                        setPrCat(nuevaCat);
+                        if (nuevaCat === 'Pases') {
+                          setPrServicio(true);
+                          setPrCosto('0');
+                        }
+                      }}
+                      className="field !min-h-9"
+                    >
+                      {CATEGORIAS_PROD.map((c) => (
+                        <option key={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <label htmlFor="prod-precio" className="label">
+                      Precio venta (S/)
+                    </label>
+                    <input
+                      id="prod-precio"
+                      type="number"
+                      step="0.10"
+                      min="0"
+                      required
+                      value={prPrecio}
+                      onChange={(e) => setPrPrecio(e.target.value)}
+                      className="field !min-h-9 tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="prod-costo" className="label">
+                      Costo de compra (S/)
+                    </label>
+                    <input
+                      id="prod-costo"
+                      type="number"
+                      step="0.10"
+                      min="0"
+                      value={prCosto}
+                      onChange={(e) => setPrCosto(e.target.value)}
+                      className="field !min-h-9 tabular-nums"
+                      placeholder="0.00"
+                    />
+                  </div>
+                  {!prServicio && (
+                    <div>
+                      <label htmlFor="prod-stock" className="label">
+                        Stock disponible
+                      </label>
+                      <input
+                        id="prod-stock"
+                        type="number"
+                        min="0"
+                        required
+                        value={prStock}
+                        onChange={(e) => setPrStock(e.target.value)}
+                        className="field !min-h-9 tabular-nums"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {(() => {
+                  const pv = Number(prPrecio) || 0;
+                  const pc = Number(prCosto) || 0;
+                  const gan = pv - pc;
+                  const pct = pc > 0 ? Math.round((gan / pc) * 100) : 100;
+                  return (
+                    <div className="flex items-center justify-between rounded-md border border-line/50 bg-surface-2 p-2.5 text-xs">
+                      <span className="flex items-center gap-1 text-muted">
+                        <Percent size={13} className="text-brand" /> Margen unitario proyectado:
+                      </span>
+                      <span className={`font-semibold tabular-nums ${gan >= 0 ? 'text-ok' : 'text-bad'}`}>
+                        {soles(gan)} ({pct >= 0 ? `+${pct}%` : `${pct}%`})
+                      </span>
+                    </div>
+                  );
+                })()}
+
+                <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
+                  <label className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={prServicio}
+                      onChange={(e) => setPrServicio(e.target.checked)}
+                    />
+                    Es servicio (sin control de stock, ej. Pase por día)
+                  </label>
+                  <label className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={prActivo}
+                      onChange={(e) => setPrActivo(e.target.checked)}
+                    />
+                    Activo
+                  </label>
+                </div>
+
+                <div className="flex justify-end gap-2 border-t border-line/60 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setMostrarFormProd(false)}
+                    className="btn btn-ghost !min-h-8 !px-3 !text-xs"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={guardandoProd}
+                    className="btn btn-primary !min-h-8 !px-4 !text-xs"
+                  >
+                    {guardandoProd && <Loader2 size={14} strokeWidth={1.5} className="animate-spin" />}
+                    Guardar producto
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </Portal>
+      )}
 
       {/* MODAL: Confirmar eliminación de Plan */}
       {planEliminar && (
         <Portal>
           <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setPlanEliminar(null);
+            }}
             role="dialog"
             aria-modal="true"
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
@@ -736,6 +913,9 @@ export function CatalogManager({ gymId, planes, productos, onUpdated, onError }:
       {prodEliminar && (
         <Portal>
           <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setProdEliminar(null);
+            }}
             role="dialog"
             aria-modal="true"
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
@@ -774,6 +954,9 @@ export function CatalogManager({ gymId, planes, productos, onUpdated, onError }:
       {prodReponer && (
         <Portal>
           <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setProdReponer(null);
+            }}
             role="dialog"
             aria-modal="true"
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
@@ -817,6 +1000,22 @@ export function CatalogManager({ gymId, planes, productos, onUpdated, onError }:
                     className="field !min-h-9 tabular-nums text-sm"
                     placeholder="Ej: 24"
                   />
+                  <div className="mt-1.5 flex gap-1.5">
+                    {[6, 12, 24].map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setCantReponer(String(c))}
+                        className={`rounded border px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                          cantReponer === String(c)
+                            ? 'border-brand bg-brand/15 font-bold text-brand'
+                            : 'border-line bg-surface-2 text-muted hover:text-bone'
+                        }`}
+                      >
+                        +{c} un.
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div>

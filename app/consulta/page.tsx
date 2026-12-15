@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Calendar, Flame, Loader2, Search } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Calendar, Flame, Loader2, Search, X } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { formatearFechaDMY, soles } from '@/lib/formato';
 import type { ConsultaSocioResultado, Semaforo } from '@/types';
@@ -55,6 +55,14 @@ export default function ConsultaPage() {
   const [cargando, setCargando] = useState(false);
   const [resultado, setResultado] = useState<ConsultaSocioResultado | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  function limpiarConsulta() {
+    setDni('');
+    setResultado(null);
+    setError(null);
+    inputRef.current?.focus();
+  }
 
   async function consultar(e: FormEvent) {
     e.preventDefault();
@@ -96,7 +104,7 @@ export default function ConsultaPage() {
           </Link>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-bone"
+            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted hover:text-bone"
           >
             <ArrowLeft size={15} strokeWidth={1.5} />
             Volver a la web
@@ -117,21 +125,35 @@ export default function ConsultaPage() {
                 Número de DNI
               </label>
               <input
+                ref={inputRef}
                 id="dni-consulta"
                 type="text"
                 inputMode="numeric"
+                enterKeyHint="search"
                 maxLength={12}
-                required
                 autoFocus
                 placeholder="Ingresa tu DNI (ej. 74859612)"
                 value={dni}
-                onChange={(e) => setDni(e.target.value.replace(/\D/g, ''))}
-                className="field !min-h-12 font-mono text-base"
+                onChange={(e) => {
+                  setDni(e.target.value.replace(/\D/g, ''));
+                  if (error) setError(null);
+                }}
+                className="field !min-h-12 !pr-10 font-mono text-base"
               />
+              {dni.length > 0 && (
+                <button
+                  type="button"
+                  onClick={limpiarConsulta}
+                  aria-label="Limpiar DNI"
+                  className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-muted transition-colors hover:bg-surface-2 hover:text-bone"
+                >
+                  <X size={15} strokeWidth={1.75} />
+                </button>
+              )}
             </div>
             <button
               type="submit"
-              disabled={cargando || dni.length < 7}
+              disabled={cargando}
               className="btn btn-primary !min-h-12 !px-7"
             >
               {cargando ? (
@@ -157,7 +179,7 @@ export default function ConsultaPage() {
         {resultado && gamificacion && (
           <section aria-live="polite" className="mt-8 space-y-4">
             <div
-              className={`bg-surface p-6 sm:p-8 ${
+              className={`rounded-md border border-line bg-surface p-6 sm:p-8 ${
                 BADGE_SEMAFORO[resultado.semaforo].acento
               }`}
             >
@@ -189,10 +211,19 @@ export default function ConsultaPage() {
                   Saldo pendiente en recepción: {soles(resultado.saldo_pendiente)}
                 </p>
               )}
+
+              {resultado.semaforo !== 'VERDE' && (
+                <div className="mt-5 flex flex-wrap gap-2 border-t border-line/70 pt-4">
+                  <Link href="/#planes" className="btn btn-primary btn-sm">
+                    Ver planes para renovar
+                    <ArrowUpRight size={14} strokeWidth={1.75} />
+                  </Link>
+                </div>
+              )}
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="bg-surface p-5">
+              <div className="rounded-md border border-line bg-surface p-5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-muted">Asistencias este mes</span>
                   <Calendar size={16} strokeWidth={1.5} className="text-muted" />
@@ -203,7 +234,7 @@ export default function ConsultaPage() {
                 <p className="mt-1 text-xs text-muted">días entrenados en el mes actual</p>
               </div>
 
-              <div className="bg-surface p-5">
+              <div className="rounded-md border border-line bg-surface p-5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-muted">{gamificacion.rango}</span>
                   <Flame size={16} strokeWidth={1.5} className="text-muted" />

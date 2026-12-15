@@ -351,78 +351,54 @@ export function MemberStatusCard({
         Boolean(ingresoPrevioHoy)) && (
         <div className="space-y-2.5">
           {onEditarDatos && datosPendientes.incompleto && (
-            <div className="flex flex-col items-start justify-between gap-2.5 rounded-md border-l-4 border-warn bg-warn/10 px-4 py-3 sm:flex-row sm:items-center">
-              <div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-warn sm:text-sm">
-                  <AlertTriangle size={15} strokeWidth={2} />
-                  Datos pendientes por completar
-                </span>
-                <p className="mt-0.5 text-xs leading-relaxed text-bone">
-                  Falta:{' '}
-                  {[
-                    datosPendientes.dniProvisional ? 'DNI real' : null,
-                    datosPendientes.nombrePendiente ? 'nombre o apellido completo' : null,
-                    datosPendientes.sinTelefono ? 'teléfono' : null,
-                  ]
-                    .filter(Boolean)
-                    .join(', ')}
-                  . Puedes solicitarlo ahora y actualizar la ficha.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onEditarDatos}
-                className="btn btn-primary shrink-0 !min-h-8 !px-3 text-xs"
-              >
-                <Edit3 size={13} strokeWidth={1.75} />
-                Completar datos
-              </button>
+            <div className="rounded-md border-l-4 border-warn bg-warn/10 px-4 py-2.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-warn sm:text-sm">
+                <AlertTriangle size={15} strokeWidth={2} />
+                Datos pendientes por completar
+              </span>
+              <p className="mt-0.5 text-xs leading-relaxed text-bone">
+                Falta:{' '}
+                {[
+                  datosPendientes.dniProvisional ? 'DNI real' : null,
+                  datosPendientes.nombrePendiente ? 'nombre o apellido completo' : null,
+                  datosPendientes.sinTelefono ? 'teléfono' : null,
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+                . Usa <strong>Completar datos</strong> arriba para actualizar la ficha.
+              </p>
             </div>
           )}
 
           {socio.saldo_pendiente > 0 && (
-            <div className="flex flex-col items-start justify-between gap-2.5 rounded-md border-l-4 border-bad bg-bad/10 px-4 py-3 sm:flex-row sm:items-center">
+            <div className="flex flex-col items-start justify-between gap-2.5 rounded-md border-l-4 border-bad bg-bad/10 px-4 py-2.5 sm:flex-row sm:items-center">
               <div>
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-bad sm:text-sm">
                   <AlertTriangle size={15} strokeWidth={2} />
-                  Saldo pendiente
+                  Saldo pendiente · {soles(socio.saldo_pendiente)}
                 </span>
                 <p className="mt-0.5 text-xs leading-relaxed text-bone">
-                  Tiene un saldo pendiente de{' '}
-                  <strong className="font-semibold text-bad tabular-nums">
-                    {soles(socio.saldo_pendiente)}
-                  </strong>{' '}
-                  por su plan {socio.plan}.
+                  Plan {socio.plan}.
                   {diasAtraso > 0 &&
                     ` Registrado hace ${diasAtraso} ${diasAtraso === 1 ? 'día' : 'días'} (${formatearFechaDMY(socio.fecha_inicio)}).`}
                 </p>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onCobrarSaldo}
-                  className="btn btn-primary !min-h-8 !px-3 text-xs !bg-bad !text-white hover:!bg-bad/90"
+              {socio.telefono && (
+                <a
+                  href={`https://wa.me/51${socio.telefono.replace(/\D/g, '')}?text=${encodeURIComponent(
+                    `Hola ${socio.nombres}, te saludamos de Zentra Fitness. Te recordamos cordialmente que mantienes un saldo pendiente de ${soles(
+                      socio.saldo_pendiente
+                    )} de tu membresía. Puedes cancelarlo en tu próximo ingreso o vía Yape/Plin. ¡Muchas gracias!`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-secondary shrink-0 !min-h-8 !px-2.5 text-xs text-ok hover:text-ok"
+                  title="Enviar recordatorio por WhatsApp"
                 >
-                  <CircleDollarSign size={14} />
-                  Cobrar saldo
-                </button>
-                {socio.telefono && (
-                  <a
-                    href={`https://wa.me/51${socio.telefono.replace(/\D/g, '')}?text=${encodeURIComponent(
-                      `Hola ${socio.nombres}, te saludamos de Zentra Fitness. Te recordamos cordialmente que mantienes un saldo pendiente de ${soles(
-                        socio.saldo_pendiente
-                      )} de tu membresía. Puedes cancelarlo en tu próximo ingreso o vía Yape/Plin. ¡Muchas gracias!`
-                    )}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn btn-secondary !min-h-8 !px-2.5 text-xs text-ok hover:text-ok"
-                    title="Enviar recordatorio por WhatsApp"
-                  >
-                    <MessageCircle size={14} />
-                    Recordar
-                  </a>
-                )}
-              </div>
+                  <MessageCircle size={14} />
+                  Recordar por WhatsApp
+                </a>
+              )}
             </div>
           )}
 

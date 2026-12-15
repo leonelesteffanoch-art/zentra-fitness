@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
+  ChevronDown,
   KeyRound,
   Loader2,
   Plus,
@@ -57,6 +58,8 @@ export function StaffManager({ adminId, onSuccess, onError, onResetComplete }: P
 
   // Modal de creación de nuevo trabajador
   const [modalNuevo, setModalNuevo] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [mostrarMantenimiento, setMostrarMantenimiento] = useState(false);
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -79,6 +82,18 @@ export function StaffManager({ adminId, onSuccess, onError, onResetComplete }: P
   const [modalReset, setModalReset] = useState(false);
   const [confirmText, setConfirmText] = useState('');
   const [limpiando, setLimpiando] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (modalReset && !limpiando) setModalReset(false);
+      else if (eliminando && !guardando) setEliminando(null);
+      else if (editando) setEditando(null);
+      else if (modalNuevo) setModalNuevo(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [modalReset, limpiando, eliminando, guardando, editando, modalNuevo]);
 
   const cargarPersonal = useCallback(async () => {
     try {
@@ -194,6 +209,35 @@ export function StaffManager({ adminId, onSuccess, onError, onResetComplete }: P
     setEliminando(t);
     setErrorEliminar(null);
     setPuedeDesactivar(false);
+  }
+
+  async function toggleActivoRapido(t: TrabajadorItem) {
+    if (t.id === adminId) return;
+    setTogglingId(t.id);
+    try {
+      const token = await obtenerToken();
+      const res = await fetch('/api/admin/personal', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ id: t.id, activo: !t.activo }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        onError(data.error ?? 'No se pudo cambiar el estado');
+        return;
+      }
+      onSuccess(
+        `Cuenta de "${t.nombre}" ${!t.activo ? 'activada' : 'desactivada'} correctamente.`
+      );
+      await cargarPersonal();
+    } catch {
+      onError('Error de red al cambiar el estado del trabajador');
+    } finally {
+      setTogglingId(null);
+    }
   }
 
   async function confirmarEliminacion() {
@@ -355,13 +399,26 @@ export function StaffManager({ adminId, onSuccess, onError, onResetComplete }: P
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <span
-                          className={`inline-block rounded-md px-2 py-0.5 text-xs font-semibold ${
-                            t.activo ? 'bg-ok/15 text-ok' : 'bg-bad/15 text-bad'
-                          }`}
-                        >
-                          {t.activo ? 'Activo' : 'Inactivo'}
-                        </span>
+                        {esYo ? (
+                          <span className="inline-block rounded-md bg-ok/15 px-2 py-0.5 text-xs font-semibold text-ok">
+                            Activo
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={togglingId === t.id}
+                            onClick={() => void toggleActivoRapido(t)}
+                            title={t.activo ? 'Clic para desactivar acceso' : 'Clic para activar acceso'}
+                            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                              t.activo
+                                ? 'bg-ok/15 text-ok hover:bg-ok/25'
+                                : 'bg-bad/15 text-bad hover:bg-bad/25'
+                            } disabled:opacity-50`}
+                          >
+                            {togglingId === t.id && <Loader2 size={11} className="animate-spin" />}
+                            {t.activo ? 'Activo' : 'Inactivo'}
+                          </button>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex items-center justify-end gap-1.5">
@@ -395,36 +452,53 @@ export function StaffManager({ adminId, onSuccess, onError, onResetComplete }: P
         </div>
       </section>
 
-      {/* Bloque 2: Limpieza de pruebas operativas */}
-      <section aria-label="Mantenimiento de datos" className="panel-card p-5 sm:p-6">
-        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="section-title text-base">Reiniciar datos de prueba</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
-              Limpia todos los socios registrados de prueba, membresías, asistencias, ventas y
-              cierra/elimina los turnos de caja abiertos. Conserva intactos tus planes, productos y
-              cuentas de personal.
-            </p>
-          </div>
+      {/* Bloque 2: Mantenimiento avanzado colapsable */}
+      <section aria-label="Mantenimiento de datos" className="panel-card px-5 py-4">
+        <button
+          type="button"
+          onClick={() => setMostrarMantenimiento((v) => !v)}
+          className="flex w-full items-center justify-between text-left text-xs font-semibold uppercase tracking-wider text-muted hover:text-bone"
+        >
+          <span>Mantenimiento avanzado (datos de prueba)</span>
+          <ChevronDown
+            size={15}
+            className={`transition-transform ${mostrarMantenimiento ? 'rotate-180' : ''}`}
+          />
+        </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setConfirmText('');
-              setModalReset(true);
-            }}
-            className="btn btn-secondary shrink-0 !min-h-9 !px-3.5 text-xs"
-          >
-            <RotateCcw size={14} strokeWidth={1.5} />
-            Limpiar registros de prueba
-          </button>
-        </div>
+        {mostrarMantenimiento && (
+          <div className="mt-4 flex flex-col items-start justify-between gap-4 border-t border-line/70 pt-4 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="section-title text-base">Reiniciar datos de prueba</h2>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
+                Limpia todos los socios registrados de prueba, membresías, asistencias, ventas y
+                cierra/elimina los turnos de caja abiertos. Conserva intactos tus planes, productos y
+                cuentas de personal.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmText('');
+                setModalReset(true);
+              }}
+              className="btn btn-secondary shrink-0 !min-h-9 !px-3.5 text-xs"
+            >
+              <RotateCcw size={14} strokeWidth={1.5} />
+              Limpiar registros de prueba
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Modal: Crear nuevo trabajador */}
       {modalNuevo && (
         <Portal>
           <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setModalNuevo(false);
+            }}
             role="dialog"
             aria-modal="true"
             aria-label="Registrar nuevo personal"
@@ -535,6 +609,9 @@ export function StaffManager({ adminId, onSuccess, onError, onResetComplete }: P
       {editando && (
         <Portal>
           <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setEditando(null);
+            }}
             role="dialog"
             aria-modal="true"
             aria-label="Editar personal"
@@ -641,6 +718,9 @@ export function StaffManager({ adminId, onSuccess, onError, onResetComplete }: P
       {eliminando && (
         <Portal>
           <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !guardando) setEliminando(null);
+            }}
             role="dialog"
             aria-modal="true"
             aria-label="Confirmar eliminación de acceso"
@@ -732,6 +812,9 @@ export function StaffManager({ adminId, onSuccess, onError, onResetComplete }: P
       {modalReset && (
         <Portal>
           <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !limpiando) setModalReset(false);
+            }}
             role="dialog"
             aria-modal="true"
             aria-label="Confirmar limpieza de datos de prueba"

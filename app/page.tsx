@@ -277,17 +277,11 @@ export default async function HomePage() {
           <div className="relative mx-auto grid max-w-6xl gap-9 px-5 pb-14 pt-8 sm:gap-10 sm:px-8 sm:py-20 lg:grid-cols-12 lg:items-center lg:gap-10 lg:py-24">
             <div className="min-w-0 relative z-10 flex flex-col justify-between lg:col-span-7">
               <div>
-                {/* Píldoras informativas superiores */}
-                <div className="mb-5 flex flex-wrap items-center gap-2.5">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/35 bg-brand/10 px-3 py-1 text-xs font-semibold text-brand shadow-sm">
-                    <MapPin size={12} strokeWidth={2.2} aria-hidden="true" />
-                    <span>Villa Estela · Ancón</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/90 px-3 py-1 text-xs font-medium text-bone/90">
-                    <span className="h-1.5 w-1.5 rounded-full bg-ok shadow-[0_0_6px_#22c55e]" />
-                    <span>Lunes a Domingos</span>
-                  </span>
-                </div>
+                {/* Ubicación y horario en una sola línea limpia */}
+                <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-brand/30 bg-brand/10 px-3.5 py-1 text-xs font-semibold text-brand">
+                  <MapPin size={12} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Villa Estela, Ancón · Lun a Dom</span>
+                </p>
 
                 {/* Titular principal calibrado para 0 desbordes */}
                 <h1
@@ -306,21 +300,21 @@ export default async function HomePage() {
                   Entrena a tu ritmo en nuestras <strong className="text-bone font-semibold">6 zonas equipadas</strong> con peso libre, máquinas de palanca y acompañamiento profesional en planta.
                 </p>
 
-                {/* Pilares visuales rápidos */}
-                <div className="mt-5 flex flex-wrap gap-2.5">
-                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface/85 px-3 py-1.5 text-xs font-medium text-bone">
+                {/* Pilares visuales limpios sin cajas innecesarias */}
+                <ul className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-bone/90 sm:text-sm">
+                  <li className="inline-flex items-center gap-1.5">
                     <Dumbbell size={14} className="text-brand shrink-0" aria-hidden="true" />
                     <span>Peso libre y máquinas</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface/85 px-3 py-1.5 text-xs font-medium text-bone">
+                  </li>
+                  <li className="inline-flex items-center gap-1.5">
                     <ShieldCheck size={14} className="text-ok shrink-0" aria-hidden="true" />
                     <span>Entrenadores en sala</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface/85 px-3 py-1.5 text-xs font-medium text-bone">
+                  </li>
+                  <li className="inline-flex items-center gap-1.5">
                     <CheckCircle2 size={14} className="text-brand shrink-0" aria-hidden="true" />
                     <span>Sin matrícula</span>
-                  </span>
-                </div>
+                  </li>
+                </ul>
               </div>
 
               <div className="mt-8 flex flex-col gap-3.5 sm:mt-9 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
@@ -472,11 +466,6 @@ export default async function HomePage() {
                       referrerPolicy="no-referrer-when-downgrade"
                       className="h-full w-full border-0"
                     />
-                    {/* Badge flotante en el mapa */}
-                    <div className="absolute top-3 left-3 flex items-center gap-2 rounded-xl border border-line/80 bg-ink/90 px-3.5 py-1.5 text-xs font-semibold text-bone backdrop-blur-md shadow-xl pointer-events-none">
-                      <span className="h-2 w-2 rounded-full bg-ok shadow-[0_0_8px_#22c55e]" />
-                      <span>Zentra Fitness · Villa Estela Km. 39</span>
-                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line/70 p-5 bg-surface">

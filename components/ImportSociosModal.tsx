@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type DragEvent } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -277,9 +277,7 @@ export function ImportSociosModal({ gymId, onClose, onDone }: Props) {
     XLSX.writeFile(libro, 'Plantilla_Importacion_Socios_Zentra.xlsx');
   }
 
-  async function manejarArchivo(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  async function procesarArchivo(file: File) {
     setErrorArchivo(null);
     setSoloValidas(false);
     setNombreArchivo(file.name);
@@ -365,6 +363,19 @@ export function ImportSociosModal({ gymId, onClose, onDone }: Props) {
     }
   }
 
+  async function manejarArchivo(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await procesarArchivo(file);
+  }
+
+  function manejarDrop(e: DragEvent<HTMLElement>) {
+    e.preventDefault();
+    const file = e.dataTransfer.files?.[0];
+    if (file) void procesarArchivo(file);
+  }
+
   const evaluadas = useMemo<FilaEvaluada[]>(() => {
     const planFallback = planes.find((p) => p.id === planFallbackId) ?? null;
     const dnisVistos = new Set<string>();
@@ -425,9 +436,13 @@ export function ImportSociosModal({ gymId, onClose, onDone }: Props) {
     () => evaluadas.filter((r) => r.error === null && r.plan && r.fechaInicio && r.fechaFin),
     [evaluadas]
   );
-  const invalidas = evaluadas.length - validas.length;
-  const mostrarSoloValidas = soloValidas && validas.length > 0;
-  const filasVisibles = mostrarSoloValidas ? validas : evaluadas;
+  const invalidasList = useMemo(
+    () => evaluadas.filter((r) => !(r.error === null && r.plan && r.fechaInicio && r.fechaFin)),
+    [evaluadas]
+  );
+  const invalidas = invalidasList.length;
+  const mostrarSoloErrores = soloValidas && invalidas > 0;
+  const filasVisibles = mostrarSoloErrores ? invalidasList : evaluadas;
 
   async function ejecutarImportacion() {
     if (validas.length === 0) return;
@@ -487,12 +502,17 @@ export function ImportSociosModal({ gymId, onClose, onDone }: Props) {
 
   return (
     <Portal>
-      <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs sm:items-center sm:p-6">
+      <div
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+        className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs sm:items-center sm:p-6"
+      >
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="import-modal-titulo"
-          className="modal-animate flex max-h-[90vh] w-full max-w-4xl flex-col border border-line bg-surface"
+          className="modal-animate flex max-h-[90vh] w-full max-w-4xl flex-col rounded-lg border border-line bg-surface"
         >
         <header className="flex items-start justify-between border-b border-line/80 p-5">
           <div>
@@ -510,69 +530,117 @@ export function ImportSociosModal({ gymId, onClose, onDone }: Props) {
         </header>
 
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          {/* Paso 1: Plantilla y Selector */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-3 border border-line bg-surface-2/50 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-bone">
-                1. Formato de Excel
-              </p>
-              <p className="text-xs text-muted">
-                Tu archivo puede incluir <strong>Fecha Inicio</strong> (ej. hace 2 meses),{' '}
-                <strong>Fecha Fin</strong> exacta o solo una de las dos (calculamos la otra según el
-                plan). Si ya pagaron, deja <strong>Saldo Pendiente = 0</strong>.
-              </p>
-              <button
-                type="button"
-                disabled={cargandoPlanes}
-                onClick={descargarPlantilla}
-                className="btn btn-secondary !min-h-9 text-xs"
-              >
-                <Download size={14} strokeWidth={1.5} />
-                Descargar plantilla Excel (.xlsx)
-              </button>
+          {/* Paso 1 y 2: compactos una vez que ya hay archivo cargado */}
+          {evaluadas.length === 0 ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-3 rounded-md border border-line bg-surface-2/50 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-bone">
+                  1. Formato de Excel
+                </p>
+                <p className="text-xs text-muted">
+                  Tu archivo puede incluir <strong>Fecha Inicio</strong> (ej. hace 2 meses),{' '}
+                  <strong>Fecha Fin</strong> exacta o solo una de las dos (calculamos la otra según el
+                  plan). Si ya pagaron, deja <strong>Saldo Pendiente = 0</strong>.
+                </p>
+                <button
+                  type="button"
+                  disabled={cargandoPlanes}
+                  onClick={descargarPlantilla}
+                  className="btn btn-secondary !min-h-9 text-xs"
+                >
+                  <Download size={14} strokeWidth={1.5} />
+                  Descargar plantilla Excel (.xlsx)
+                </button>
+              </div>
+
+              <div className="space-y-3 rounded-md border border-line bg-surface-2/50 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-bone">
+                  2. Subir archivo (.xlsx / .csv)
+                </p>
+                <label
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={manejarDrop}
+                  className="flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-line bg-surface px-4 py-4 text-center transition-colors hover:border-brand"
+                >
+                  <Upload size={20} className="mb-1.5 text-brand" />
+                  <span className="text-xs font-medium text-bone">
+                    {nombreArchivo ?? 'Haz clic o arrastra aquí tu Excel'}
+                  </span>
+                  <span className="mt-0.5 text-[11px] text-muted">Soporta .xlsx, .xls y .csv</span>
+                  <input
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    onChange={manejarArchivo}
+                    className="sr-only"
+                  />
+                </label>
+
+                <div>
+                  <label htmlFor="fallback-plan" className="label !text-[11px]">
+                    Plan por defecto (si alguna fila no coincide por nombre)
+                  </label>
+                  <select
+                    id="fallback-plan"
+                    value={planFallbackId}
+                    onChange={(e) => setPlanFallbackId(e.target.value)}
+                    className="field !min-h-9 !text-xs"
+                  >
+                    <option value="">-- Exigir coincidencia exacta --</option>
+                    {planes.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nombre} ({p.duracion_dias} días)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
             </div>
-
-            <div className="space-y-3 border border-line bg-surface-2/50 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-bone">
-                2. Subir archivo (.xlsx / .csv)
-              </p>
-              <label className="flex cursor-pointer flex-col items-center justify-center border border-dashed border-line bg-surface px-4 py-4 text-center transition-colors hover:border-brand">
-                <Upload size={20} className="mb-1.5 text-brand" />
-                <span className="text-xs font-medium text-bone">
-                  {nombreArchivo ?? 'Haz clic aquí para elegir tu Excel'}
-                </span>
-                <span className="mt-0.5 text-[11px] text-muted">Soporta .xlsx, .xls y .csv</span>
-                <input
-                  type="file"
-                  accept=".xlsx,.xls,.csv"
-                  onChange={manejarArchivo}
-                  className="sr-only"
-                />
-              </label>
-
-              <div>
-                <label htmlFor="fallback-plan" className="label !text-[11px]">
-                  Plan por defecto (si alguna fila no coincide por nombre)
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface-2/50 px-4 py-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="font-semibold text-bone">{nombreArchivo}</span>
+                <label className="btn btn-secondary !min-h-8 cursor-pointer !px-3 text-xs">
+                  <Upload size={13} />
+                  Cambiar archivo
+                  <input
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    onChange={manejarArchivo}
+                    className="sr-only"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={cargandoPlanes}
+                  onClick={descargarPlantilla}
+                  className="text-[11px] text-muted underline hover:text-bone"
+                >
+                  Plantilla .xlsx
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <label htmlFor="fallback-plan" className="text-[11px] text-muted">
+                  Plan por defecto:
                 </label>
                 <select
                   id="fallback-plan"
                   value={planFallbackId}
                   onChange={(e) => setPlanFallbackId(e.target.value)}
-                  className="field !min-h-9 !text-xs"
+                  className="field !min-h-8 !w-auto !text-xs"
                 >
-                  <option value="">-- Exigir coincidencia exacta --</option>
+                  <option value="">-- Coincidencia exacta --</option>
                   {planes.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.nombre} ({p.duracion_dias} días)
+                      {p.nombre} ({p.duracion_dias}d)
                     </option>
                   ))}
                 </select>
               </div>
             </div>
-          </div>
+          )}
 
           {errorArchivo && (
-            <p role="alert" className="border-l-2 border-bad bg-bad/10 px-3 py-2 text-xs text-bad">
+            <p role="alert" className="rounded-md border-l-2 border-bad bg-bad/10 px-3 py-2 text-xs text-bad">
               {errorArchivo}
             </p>
           )}
@@ -582,7 +650,7 @@ export function ImportSociosModal({ gymId, onClose, onDone }: Props) {
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold uppercase tracking-wider text-bone">
-                  3. Vista previa ({evaluadas.length} filas leídas)
+                  Vista previa ({evaluadas.length} filas leídas)
                 </p>
                 <div className="flex flex-wrap items-center gap-3 text-xs">
                   <span className="inline-flex items-center gap-1 text-ok">
@@ -593,23 +661,23 @@ export function ImportSociosModal({ gymId, onClose, onDone }: Props) {
                       <AlertTriangle size={14} /> {invalidas} con observaciones (se omitirán)
                     </span>
                   )}
-                  {invalidas > 0 && validas.length > 0 && (
+                  {invalidas > 0 && (
                     <button
                       type="button"
                       onClick={() => setSoloValidas((v) => !v)}
-                      className={`rounded-xs border px-2 py-0.5 text-[11px] font-medium transition ${
+                      className={`rounded-xs border px-2.5 py-0.5 text-[11px] font-medium transition ${
                         soloValidas
-                          ? 'border-gold bg-gold/15 text-gold'
+                          ? 'border-brand bg-brand/15 text-brand'
                           : 'border-line text-muted hover:border-bone/40 hover:text-bone'
                       }`}
                     >
-                      {soloValidas ? 'Ver todas' : 'Solo listas'}
+                      {soloValidas ? 'Ver todas' : `Solo con errores (${invalidas})`}
                     </button>
                   )}
                 </div>
               </div>
 
-              <div className="max-h-64 overflow-auto border border-line">
+              <div className="max-h-[46vh] overflow-auto rounded-md border border-line">
                 <table className="w-full text-left text-xs">
                   <thead className="sticky top-0 bg-surface-2 text-[11px] uppercase text-muted">
                     <tr>

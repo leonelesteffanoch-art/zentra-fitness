@@ -8,7 +8,7 @@ import {
   listarPlanes,
   obtenerMembresiaEstadoPorId,
 } from '@/services/sociosService';
-import { calcularFechaFinPlan, diffDiasISO, formatearFechaDMY, soles } from '@/lib/formato';
+import { calcularFechaFinPlan, diffDiasISO, formatearFechaDMY, soles, sumarDias } from '@/lib/formato';
 import type { MembresiaEstado, Plan } from '@/types';
 
 interface Props {
@@ -136,7 +136,12 @@ export function EditMembershipModal({
 
   return (
     <Portal>
-      <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs sm:items-center sm:p-4">
+      <div
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+        className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs sm:items-center sm:p-4"
+      >
         <div
           role="dialog"
           aria-modal="true"
@@ -160,11 +165,11 @@ export function EditMembershipModal({
               <div className="flex items-center gap-2 py-8 text-sm text-muted">
                 <Loader2 size={18} className="animate-spin" /> Cargando datos de la membresía...
               </div>
-            ) : (
+            ) : !planId && error ? null : (
               <>
                 <fieldset>
                   <legend className="label">Plan asignado</legend>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="grid grid-cols-2 gap-2">
                     {planes.map((p, idx) => {
                       const activo = planId === p.id;
                       const esUltimoImpar = planes.length % 2 === 1 && idx === planes.length - 1;
@@ -179,8 +184,8 @@ export function EditMembershipModal({
                             }
                           }}
                           aria-pressed={activo}
-                          className={`rounded-md px-3.5 py-2.5 text-left transition-colors ${
-                            esUltimoImpar ? 'sm:col-span-2' : ''
+                          className={`rounded-md px-3 py-2 text-left transition-colors ${
+                            esUltimoImpar ? 'col-span-2' : ''
                           } ${
                             activo
                               ? 'bg-surface-2 ring-1 ring-brand'
@@ -240,6 +245,21 @@ export function EditMembershipModal({
                       onChange={(e) => setFechaFin(e.target.value)}
                       className="field font-mono"
                     />
+                    {fechaFin && anioFechaValido(fechaFin) && (
+                      <div className="mt-1.5 flex items-center gap-1.5">
+                        <span className="text-[10px] text-muted">Extender:</span>
+                        {[7, 15, 30].map((d) => (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => setFechaFin(sumarDias(fechaFin, d))}
+                            className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-bone hover:border-brand/60 hover:text-brand"
+                          >
+                            +{d}d
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     {fechaFin && diasVigencia !== null && (
                       <p className="mt-1 text-[11px] text-muted">
                         Vence el <strong className="text-bone">{formatearFechaDMY(fechaFin)}</strong>{' '}
@@ -308,8 +328,7 @@ export function EditMembershipModal({
                         en caja.{' '}
                       </>
                     ) : null}
-                    Los cobros ya registrados en caja no se modifican; solo se ajusta el plan, las
-                    fechas y el saldo pendiente.
+                    Solo ajusta plan, fechas y saldo; no modifica cobros en caja.
                   </p>
                 </div>
               </>
@@ -325,18 +344,20 @@ export function EditMembershipModal({
               <button type="button" onClick={onClose} className="btn btn-ghost">
                 Cancelar
               </button>
-              <button
-                type="submit"
-                disabled={cargando || guardando}
-                className="btn btn-primary !px-6"
-              >
-                {guardando ? (
-                  <Loader2 size={16} strokeWidth={1.5} className="animate-spin" />
-                ) : (
-                  <Check size={16} strokeWidth={1.75} />
-                )}
-                Guardar cambios
-              </button>
+              {(!error || planId) && (
+                <button
+                  type="submit"
+                  disabled={cargando || guardando}
+                  className="btn btn-primary !px-6"
+                >
+                  {guardando ? (
+                    <Loader2 size={16} strokeWidth={1.5} className="animate-spin" />
+                  ) : (
+                    <Check size={16} strokeWidth={1.75} />
+                  )}
+                  Guardar cambios
+                </button>
+              )}
             </footer>
           </form>
         </div>

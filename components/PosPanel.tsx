@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Banknote,
   Check,
@@ -98,6 +98,15 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
   // Calculadora de vuelto para efectivo
   const [pagaCon, setPagaCon] = useState<string>('');
   const [modalTicketAbierto, setModalTicketAbierto] = useState(false);
+
+  useEffect(() => {
+    if (!modalTicketAbierto) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalTicketAbierto(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [modalTicketAbierto]);
 
   // Agrupación inteligente de productos (combina versión al tiempo + helada en una sola ficha)
   const productosAgrupados = useMemo(() => {
@@ -375,11 +384,13 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
                   {/* Cabecera limpia de la tarjeta */}
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <span className="inline-flex items-center gap-1 rounded-md bg-surface-2/90 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted">
-                        {iconoCategoria(grupo.categoria)}
-                        {grupo.categoria}
-                      </span>
-                      <h3 className="mt-1.5 truncate text-base font-semibold leading-snug text-bone">
+                      {categoriaActiva === 'todos' && (
+                        <span className="mb-1 inline-flex items-center gap-1 rounded-md bg-surface-2/90 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+                          {iconoCategoria(grupo.categoria)}
+                          {grupo.categoria}
+                        </span>
+                      )}
+                      <h3 className="truncate text-base font-semibold leading-snug text-bone">
                         {grupo.nombreBase}
                       </h3>
                     </div>
@@ -400,71 +411,83 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
                         const esHelada = v.tipo === 'helada';
 
                         return (
-                          <button
-                            key={v.id}
-                            type="button"
-                            disabled={sinStock}
-                            onClick={() => agregarProducto(v.productoOriginal)}
-                            className={`group relative flex flex-col items-start rounded-lg px-3 py-2.5 text-left transition-all ${
-                              cantVar > 0
-                                ? esHelada
-                                  ? 'border border-cyan-400/80 bg-cyan-950/70 text-cyan-100'
-                                  : 'border border-brand bg-brand/10 text-bone'
-                                : esHelada
-                                ? 'border border-cyan-900/50 bg-ink/50 text-bone hover:border-cyan-500/60 hover:bg-cyan-950/35'
-                                : 'border border-line/70 bg-ink/50 text-bone hover:border-bone/30 hover:bg-surface-2'
-                            } disabled:cursor-not-allowed disabled:opacity-40`}
-                          >
-                            <div className="flex w-full items-center justify-between gap-1">
-                              <span className="flex items-center gap-1 text-[11px] font-medium text-muted">
-                                {esHelada ? (
-                                  <Snowflake size={12} className="shrink-0 text-cyan-400" strokeWidth={2} />
-                                ) : (
-                                  <Sun size={12} className="shrink-0 text-amber-400" strokeWidth={2} />
+                          <div key={v.id} className="relative">
+                            <button
+                              type="button"
+                              disabled={sinStock}
+                              onClick={() => agregarProducto(v.productoOriginal)}
+                              className={`group flex w-full flex-col items-start rounded-lg px-3 py-2.5 text-left transition-all ${
+                                cantVar > 0
+                                  ? esHelada
+                                    ? 'border border-cyan-400/80 bg-cyan-950/70 text-cyan-100'
+                                    : 'border border-brand bg-brand/10 text-bone'
+                                  : esHelada
+                                  ? 'border border-cyan-900/50 bg-ink/50 text-bone hover:border-cyan-500/60 hover:bg-cyan-950/35'
+                                  : 'border border-line/70 bg-ink/50 text-bone hover:border-bone/30 hover:bg-surface-2'
+                              } disabled:cursor-not-allowed disabled:opacity-40`}
+                            >
+                              <div className="flex w-full items-center justify-between gap-1">
+                                <span className="flex items-center gap-1 text-[11px] font-medium text-muted">
+                                  {esHelada ? (
+                                    <Snowflake size={12} className="shrink-0 text-cyan-400" strokeWidth={2} />
+                                  ) : (
+                                    <Sun size={12} className="shrink-0 text-amber-400" strokeWidth={2} />
+                                  )}
+                                  <span className={esHelada ? 'text-cyan-200' : 'text-bone/90'}>
+                                    {esHelada ? 'Helada' : 'Al tiempo'}
+                                  </span>
+                                </span>
+                                {cantVar > 0 && (
+                                  <span className="rounded bg-brand px-1 font-mono text-[10px] font-bold text-ink">
+                                    +{cantVar}
+                                  </span>
                                 )}
-                                <span className={esHelada ? 'text-cyan-200' : 'text-bone/90'}>
-                                  {esHelada ? 'Helada' : 'Al tiempo'}
-                                </span>
+                              </div>
+
+                              <span className="mt-1 font-mono text-base font-bold tabular-nums">
+                                {soles(v.precio)}
                               </span>
-                              {cantVar > 0 && (
-                                <span className="rounded bg-brand px-1 font-mono text-[10px] font-bold text-ink">
-                                  +{cantVar}
-                                </span>
-                              )}
-                            </div>
 
-                            <span className="mt-1 font-mono text-base font-bold tabular-nums">
-                              {soles(v.precio)}
-                            </span>
-
-                            <span className="mt-0.5 text-[10px] tabular-nums">
-                              {sinStock ? (
-                                <span className="font-bold text-bad">Agotado</span>
-                              ) : !v.es_servicio && v.stock <= 5 ? (
-                                <span className="font-semibold text-warn">Quedan {v.stock}</span>
-                              ) : (
-                                <span className="text-muted">{v.stock} disp.</span>
-                              )}
-                            </span>
-                          </button>
+                              <span className="mt-0.5 text-[10px] tabular-nums">
+                                {sinStock ? (
+                                  <span className="font-bold text-bad">Agotado</span>
+                                ) : !v.es_servicio && v.stock <= 5 ? (
+                                  <span className="font-semibold text-warn">Quedan {v.stock}</span>
+                                ) : (
+                                  <span className="text-muted">{v.stock} disp.</span>
+                                )}
+                              </span>
+                            </button>
+                            {cantVar > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => sumar(v.productoOriginal, -1)}
+                                aria-label={`Quitar 1 ${v.productoOriginal.nombre}`}
+                                title="Quitar 1"
+                                className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full border border-line bg-surface text-muted shadow-md transition-colors hover:border-bad hover:bg-bad/20 hover:text-bad"
+                              >
+                                <Minus size={11} strokeWidth={2.5} />
+                              </button>
+                            )}
+                          </div>
                         );
                       })}
                     </div>
                   ) : (
-                    /* Producto sin variantes: diseño plano y directo */
+                    /* Producto sin variantes: diseño plano y directo con stepper si ya está en carrito */
                     (() => {
                       const v = grupo.variantes[0];
                       const cantVar = carrito[v.id] ?? 0;
                       const sinStock = !v.es_servicio && v.stock <= 0;
 
                       return (
-                        <button
-                          type="button"
-                          disabled={sinStock}
-                          onClick={() => agregarProducto(v.productoOriginal)}
-                          className="group flex w-full items-center justify-between gap-3 border-t border-line/60 pt-3 text-left transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          <div>
+                        <div className="flex w-full items-center justify-between gap-2 border-t border-line/60 pt-3">
+                          <button
+                            type="button"
+                            disabled={sinStock}
+                            onClick={() => agregarProducto(v.productoOriginal)}
+                            className="flex-1 text-left transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+                          >
                             <span className="block font-mono text-xl font-bold text-bone tabular-nums">
                               {soles(v.precio)}
                             </span>
@@ -479,18 +502,40 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
                                 <span className="text-muted">{v.stock} disp.</span>
                               )}
                             </span>
-                          </div>
-                          <span
-                            className={`btn !min-h-9 !px-3.5 text-xs font-semibold ${
-                              cantVar > 0
-                                ? 'btn-primary'
-                                : 'btn-secondary group-hover:border-brand/60 group-hover:text-brand'
-                            }`}
-                          >
-                            <Plus size={14} strokeWidth={2.25} />
-                            {cantVar > 0 ? '+1' : 'Agregar'}
-                          </span>
-                        </button>
+                          </button>
+
+                          {cantVar > 0 ? (
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => sumar(v.productoOriginal, -1)}
+                                aria-label={`Quitar 1 ${v.productoOriginal.nombre}`}
+                                className="btn btn-secondary !min-h-9 !px-2.5 hover:!border-bad/60 hover:!text-bad"
+                              >
+                                <Minus size={14} strokeWidth={2.25} />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={sinStock || (!v.es_servicio && cantVar >= v.stock)}
+                                onClick={() => agregarProducto(v.productoOriginal)}
+                                className="btn btn-primary !min-h-9 !px-3 text-xs font-bold"
+                              >
+                                <Plus size={14} strokeWidth={2.25} />
+                                1
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={sinStock}
+                              onClick={() => agregarProducto(v.productoOriginal)}
+                              className="btn btn-secondary !min-h-9 !px-3.5 text-xs font-semibold hover:border-brand/60 hover:text-brand"
+                            >
+                              <Plus size={14} strokeWidth={2.25} />
+                              Agregar
+                            </button>
+                          )}
+                        </div>
                       );
                     })()
                   )}
@@ -600,6 +645,19 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
                   <button
                     type="button"
                     disabled={enviando}
+                    onClick={() => void cobrar('Plin')}
+                    className="btn !min-h-11 flex-1 bg-teal-600 !px-4 text-sm font-bold text-white hover:bg-teal-500 tabular-nums sm:flex-none"
+                  >
+                    {metodoEnviando === 'Plin' ? (
+                      <Loader2 size={16} strokeWidth={2} className="animate-spin" />
+                    ) : (
+                      <Check size={16} strokeWidth={2.25} />
+                    )}
+                    Plin · {soles(total)}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={enviando}
                     onClick={() => setModalTicketAbierto(true)}
                     className="btn btn-secondary !min-h-11 !px-3 text-xs"
                   >
@@ -615,7 +673,12 @@ export function PosPanel({ productos, onVentaCompletada }: Props) {
       {/* Ventana flotante del Ticket de venta (se abre al agregar un producto) */}
       {modalTicketAbierto && itemsSeleccionados.length > 0 && (
         <Portal>
-          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs sm:items-center sm:p-4">
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setModalTicketAbierto(false);
+            }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs sm:items-center sm:p-4"
+          >
             <div
               role="dialog"
               aria-modal="true"

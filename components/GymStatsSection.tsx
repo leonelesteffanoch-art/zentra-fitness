@@ -48,7 +48,12 @@ function diaSemanaFecha(fechaISO: string): number {
   return utcDay === 0 ? 6 : utcDay - 1;
 }
 
-export function GymStatsSection({ gymId }: { gymId: string }) {
+interface Props {
+  gymId: string;
+  seccion?: 'ambos' | 'salud' | 'asistencias';
+}
+
+export function GymStatsSection({ gymId, seccion = 'ambos' }: Props) {
   const [stats, setStats] = useState<StatsData | null>(null);
   const [vistaAsis, setVistaAsis] = useState<'14d' | 'semana'>('14d');
 
@@ -203,13 +208,17 @@ export function GymStatsSection({ gymId }: { gymId: string }) {
     stats.franjasPico.reduce((s, f) => s + f.cantidad, 0)
   );
 
+  const mostrarSalud = seccion === 'ambos' || seccion === 'salud';
+  const mostrarAsis = seccion === 'ambos' || seccion === 'asistencias';
+
   return (
     <section aria-label="Estadísticas operativas" className="space-y-4">
-      <h2 className="section-title text-lg">Socios y asistencias</h2>
+      {seccion === 'ambos' && <h2 className="section-title text-lg">Socios y asistencias</h2>}
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className={seccion === 'ambos' ? 'grid gap-6 lg:grid-cols-12' : ''}>
         {/* Columna izquierda: Salud del padrón */}
-        <article className="panel-card flex flex-col p-5 lg:col-span-5">
+        {mostrarSalud && (
+        <article className={`panel-card flex flex-col p-5 ${seccion === 'ambos' ? 'lg:col-span-5' : ''}`}>
           <div className="flex items-center justify-between border-b border-line/70 pb-3">
             <h3 className="section-title flex items-center gap-2 text-base">
               <Users size={16} strokeWidth={1.75} className="text-brand" />
@@ -254,15 +263,20 @@ export function GymStatsSection({ gymId }: { gymId: string }) {
             </div>
           </dl>
         </article>
+        )}
 
         {/* Columna derecha: Asistencias por Día (14d + día semana + horas pico) */}
-        <article className="panel-card flex flex-col justify-between space-y-4 p-5 lg:col-span-7">
+        {mostrarAsis && (
+        <article className={`panel-card flex flex-col justify-between space-y-4 p-5 ${seccion === 'ambos' ? 'lg:col-span-7' : ''}`}>
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3">
-              <h3 className="section-title flex items-center gap-2 text-base">
-                <CalendarDays size={16} strokeWidth={1.75} className="text-brand" />
-                Asistencias por día
-              </h3>
+              <div>
+                <h3 className="section-title flex items-center gap-2 text-base">
+                  <CalendarDays size={16} strokeWidth={1.75} className="text-brand" />
+                  Asistencias por día
+                </h3>
+                <p className="mt-0.5 text-[11px] text-muted">Ventana fija (14 días / 30 días)</p>
+              </div>
 
               <div className="flex items-center gap-1 rounded-md border border-line bg-surface p-0.5 text-xs">
                 <button
@@ -396,6 +410,7 @@ export function GymStatsSection({ gymId }: { gymId: string }) {
             </div>
           </div>
         </article>
+        )}
       </div>
     </section>
   );

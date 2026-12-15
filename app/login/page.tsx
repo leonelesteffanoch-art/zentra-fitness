@@ -37,7 +37,7 @@ export default function LoginPage() {
         <div className="mx-auto w-full max-w-sm">
           <Link
             href="/"
-            className="mb-8 inline-flex items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-bone"
+            className="mb-6 inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-bone"
           >
             <ArrowLeft size={14} strokeWidth={1.5} />
             Volver al inicio

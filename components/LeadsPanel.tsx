@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import {
   Calendar,
   Clock,
+  Copy,
   Download,
   Edit2,
   Loader2,
@@ -31,6 +32,7 @@ import type { Plan } from '@/types';
 type FiltroProspectos =
   | 'activos'
   | 'nuevos'
+  | 'seguimiento'
   | 'contactados'
   | 'agendados'
   | 'inscritos'
@@ -127,6 +129,7 @@ export function LeadsPanel({ gymId, userId }: Props) {
   const [cargando, setCargando] = useState(true);
   const [procesandoId, setProcesandoId] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<FiltroProspectos>('activos');
+  const [filtroOrigen, setFiltroOrigen] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
 
@@ -222,7 +225,16 @@ export function LeadsPanel({ gymId, userId }: Props) {
     []
   );
 
-  async function crearProspectoManual(e: FormEvent) {
+  useEffect(() => {
+    if (!modalNuevo) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalNuevo(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [modalNuevo]);
+
+  async function crearProspectoManual(e: FormEvent, seguirCreando = false) {
     e.preventDefault();
     setErrorNuevo(null);
     setGuardandoNuevo(true);
@@ -249,12 +261,13 @@ export function LeadsPanel({ gymId, userId }: Props) {
         setErrorNuevo(data.error ?? 'No se pudo registrar el prospecto');
       } else {
         if (Array.isArray(data.leads)) setLeads(data.leads);
-        setModalNuevo(false);
+        if (!seguirCreando) setModalNuevo(false);
+        const nombreGuardado = nNombre.trim();
         setNNombre('');
         setNTelefono('');
         setNNotas('');
         setNEstado('NUEVO');
-        setAviso({ tipo: 'ok', texto: `Prospecto "${nNombre.trim()}" registrado` });
+        setAviso({ tipo: 'ok', texto: `Prospecto "${nombreGuardado}" registrado` });
       }
     } catch {
       setErrorNuevo('Error de conexión al guardar prospecto');
@@ -336,11 +349,13 @@ export function LeadsPanel({ gymId, userId }: Props) {
     const filtrados = leads.filter((l) => {
       const est = estadoEfectivo(l);
       if (filtro === 'activos' && (est === 'INSCRITO' || est === 'DESCARTADO')) return false;
+      if (filtro === 'seguimiento' && est !== 'CONTACTADO' && est !== 'AGENDADO') return false;
       if (filtro === 'nuevos' && est !== 'NUEVO') return false;
       if (filtro === 'contactados' && est !== 'CONTACTADO') return false;
       if (filtro === 'agendados' && est !== 'AGENDADO') return false;
       if (filtro === 'inscritos' && est !== 'INSCRITO') return false;
       if (filtro === 'descartados' && est !== 'DESCARTADO') return false;
+      if (filtroOrigen && (l.origen ?? 'Web') !== filtroOrigen) return false;
 
       if (!q) return true;
       return (
@@ -353,13 +368,13 @@ export function LeadsPanel({ gymId, userId }: Props) {
       );
     });
 
-    if (filtro === 'activos') {
+    if (filtro === 'activos' || filtro === 'seguimiento') {
       return [...filtrados].sort(
         (a, b) => ORDEN_ACTIVOS[estadoEfectivo(a)] - ORDEN_ACTIVOS[estadoEfectivo(b)]
       );
     }
     return filtrados;
-  }, [leads, filtro, busqueda]);
+  }, [leads, filtro, filtroOrigen, busqueda]);
 
   const totalEmbudo = Math.max(1, conteos.validos);
   const pctNuevos = Math.round((conteos.nuevos / totalEmbudo) * 100);
@@ -425,9 +440,9 @@ export function LeadsPanel({ gymId, userId }: Props) {
 
           <button
             type="button"
-            onClick={() => setFiltro('activos')}
+            onClick={() => setFiltro(filtro === 'seguimiento' ? 'activos' : 'seguimiento')}
             className={`panel-card panel-card-interactive p-4 text-left ${
-              filtro === 'activos' ? '!border-purple-400 ring-1 ring-purple-400/30' : ''
+              filtro === 'seguimiento' ? '!border-purple-400 ring-1 ring-purple-400/30' : ''
             }`}
           >
             <p className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
@@ -516,15 +531,34 @@ export function LeadsPanel({ gymId, userId }: Props) {
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="text-muted">Canales:</span>
-              {Object.entries(conteos.porOrigen).map(([orig, cant]) => (
-                <span
-                  key={orig}
-                  className="rounded border border-line/70 bg-surface-2 px-2 py-0.5 font-mono text-[10px] text-bone"
+              <span className="text-muted">Filtrar canal:</span>
+              {Object.entries(conteos.porOrigen).map(([orig, cant]) => {
+                const activo = filtroOrigen === orig;
+                return (
+                  <button
+                    key={orig}
+                    type="button"
+                    aria-pressed={activo}
+                    onClick={() => setFiltroOrigen(activo ? null : orig)}
+                    className={`rounded border px-2 py-0.5 font-mono text-[10px] transition-colors ${
+                      activo
+                        ? 'border-brand bg-brand/15 font-bold text-brand'
+                        : 'border-line/70 bg-surface-2 text-bone hover:border-brand/50'
+                    }`}
+                  >
+                    {orig}: <strong>{cant}</strong>
+                  </button>
+                );
+              })}
+              {filtroOrigen && (
+                <button
+                  type="button"
+                  onClick={() => setFiltroOrigen(null)}
+                  className="ml-1 text-[10px] font-medium text-brand hover:underline"
                 >
-                  {orig}: <strong>{cant}</strong>
-                </span>
-              ))}
+                  Limpiar
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -627,7 +661,18 @@ export function LeadsPanel({ gymId, userId }: Props) {
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-bone text-base">{l.nombre}</span>
-                      <span className="font-mono text-xs text-muted">Tel. {l.telefono}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(l.telefono);
+                          setAviso({ tipo: 'ok', texto: `Teléfono ${l.telefono} copiado` });
+                        }}
+                        title="Copiar teléfono"
+                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-xs text-muted transition-colors hover:bg-surface-2 hover:text-bone"
+                      >
+                        {l.telefono}
+                        <Copy size={11} strokeWidth={1.75} />
+                      </button>
                       <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-muted">
                         {l.origen ?? 'Web'}
                       </span>
@@ -671,6 +716,14 @@ export function LeadsPanel({ gymId, userId }: Props) {
                             type="text"
                             value={textoNota}
                             onChange={(e) => setTextoNota(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void actualizarLead(l.id, { notas: textoNota });
+                              } else if (e.key === 'Escape') {
+                                setEditandoNotaId(null);
+                              }
+                            }}
                             placeholder="Ej: Viene el martes 7pm, prefiere plan trimestral..."
                             className="field flex-1 !min-h-7 !bg-surface-2 !text-xs"
                             autoFocus
@@ -693,23 +746,25 @@ export function LeadsPanel({ gymId, userId }: Props) {
                         </div>
                       ) : (
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                          {l.notas ? (
-                            <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[11px] italic text-bone">
-                              &ldquo;{l.notas}&rdquo;
-                            </span>
-                          ) : (
-                            <span className="text-[11px] text-muted">Sin notas</span>
-                          )}
                           <button
                             type="button"
                             onClick={() => {
                               setEditandoNotaId(l.id);
                               setTextoNota(l.notas ?? '');
                             }}
-                            className="inline-flex items-center gap-1 text-[11px] text-muted underline hover:text-bone"
+                            className="inline-flex items-center gap-1.5 text-left text-[11px] text-muted transition-colors hover:text-bone"
                           >
-                            <Edit2 size={10} />
-                            {l.notas ? 'Editar nota' : 'Agregar nota'}
+                            {l.notas ? (
+                              <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[11px] italic text-bone">
+                                &ldquo;{l.notas}&rdquo;
+                              </span>
+                            ) : (
+                              <span>Sin notas</span>
+                            )}
+                            <span className="inline-flex items-center gap-1 underline">
+                              <Edit2 size={10} />
+                              {l.notas ? 'Editar' : 'Agregar nota'}
+                            </span>
                           </button>
                         </div>
                       )}
@@ -725,6 +780,10 @@ export function LeadsPanel({ gymId, userId }: Props) {
                       onClick={() => {
                         if (estadoActual === 'NUEVO') {
                           void actualizarLead(l.id, { estado: 'CONTACTADO', contactado: true });
+                          setAviso({
+                            tipo: 'ok',
+                            texto: `${l.nombre} marcado como Contactado automáticamente`,
+                          });
                         }
                       }}
                       className="btn btn-secondary !min-h-8 !px-3 text-xs"
@@ -732,6 +791,19 @@ export function LeadsPanel({ gymId, userId }: Props) {
                       <MessageCircle size={14} strokeWidth={1.5} className="text-ok" />
                       WhatsApp
                     </a>
+
+                    {(estadoActual === 'NUEVO' || estadoActual === 'CONTACTADO') && (
+                      <button
+                        type="button"
+                        disabled={procesandoId === l.id}
+                        onClick={() => void actualizarLead(l.id, { estado: 'AGENDADO' })}
+                        className="btn btn-secondary !min-h-8 !border-purple-400/40 !bg-purple-500/10 !px-3 text-xs !text-purple-300 hover:!bg-purple-500/20"
+                        title="Marcar que ya agendó visita en 1 clic"
+                      >
+                        <Calendar size={13} strokeWidth={1.75} />
+                        Agendar
+                      </button>
+                    )}
 
                     {puedeConvertir && (
                       <button
@@ -786,7 +858,12 @@ export function LeadsPanel({ gymId, userId }: Props) {
       {/* Modal: Registrar prospecto manual */}
       {modalNuevo && (
         <Portal>
-          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs sm:items-center sm:p-6">
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setModalNuevo(false);
+            }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs sm:items-center sm:p-6"
+          >
             <div
               role="dialog"
               aria-modal="true"
@@ -938,9 +1015,17 @@ export function LeadsPanel({ gymId, userId }: Props) {
                 </p>
               )}
 
-              <div className="flex justify-end gap-2 border-t border-line/80 pt-4">
+              <div className="flex flex-wrap justify-end gap-2 border-t border-line/80 pt-4">
                 <button type="button" onClick={() => setModalNuevo(false)} className="btn btn-ghost">
                   Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={guardandoNuevo}
+                  onClick={(e) => void crearProspectoManual(e, true)}
+                  className="btn btn-secondary !px-3.5 text-xs"
+                >
+                  Guardar y otro
                 </button>
                 <button type="submit" disabled={guardandoNuevo} className="btn btn-primary !px-5">
                   {guardandoNuevo && <Loader2 size={16} className="animate-spin" />}

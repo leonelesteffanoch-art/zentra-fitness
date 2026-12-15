@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { CheckCircle2, ChevronDown, Loader2, Menu, UserCheck, X } from 'lucide-react';
+import { CheckCircle2, Loader2, Menu, UserCheck, X } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import {
   formatoPrecioLanding,
@@ -51,25 +51,20 @@ export function LandingHeader() {
   const [menuAbierto, setMenuAbierto] = useState(false);
 
   useEffect(() => {
-    // Garantiza que la página siempre inicie desde el tope al recargar
-    if ('scrollRestoration' in window.history) {
-      window.history.scrollRestoration = 'manual';
-    }
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-
-    const onBeforeUnload = () => {
-      window.scrollTo(0, 0);
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-
     const onScroll = () => setScrolled(window.scrollY > 24);
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('beforeunload', onBeforeUnload);
-      window.removeEventListener('scroll', onScroll);
-    };
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  useEffect(() => {
+    if (!menuAbierto) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuAbierto(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuAbierto]);
 
   return (
     <>
@@ -169,15 +164,7 @@ export function LandingHeader() {
             ))}
           </nav>
 
-          <div className="space-y-3 border-t border-line/70 pt-5">
-            <Link
-              href="/consulta"
-              onClick={() => setMenuAbierto(false)}
-              className="flex min-h-11 items-center justify-center gap-2 bg-surface px-4 py-3 text-sm font-medium text-bone transition-colors hover:bg-surface-2"
-            >
-              <UserCheck size={16} strokeWidth={1.5} className="text-muted" />
-              Mi DNI
-            </Link>
+          <div className="border-t border-line/70 pt-5">
             <a
               href="#inscripcion"
               onClick={(e) => irASeccion(e, '#inscripcion', () => setMenuAbierto(false))}
@@ -261,36 +248,35 @@ export function HeroVisualCard() {
             </div>
           ))}
 
-          {/* Gradiente superior e inferior para contraste de badges */}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink/80 via-transparent to-ink/35 z-10" />
+          {/* Gradiente inferior para contraste limpio */}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink/85 via-transparent to-transparent z-10" />
 
-          {/* Badge superior */}
-          <div className="absolute top-3.5 left-3.5 z-20 inline-flex items-center gap-2 rounded-full border border-brand/35 bg-ink/80 px-3 py-1 text-[11px] font-semibold text-bone backdrop-blur-md shadow-lg pointer-events-none">
-            <span className="h-1.5 w-1.5 rounded-full bg-ok shadow-[0_0_6px_#22c55e]" />
-            <span>Villa Estela · 6 zonas</span>
-          </div>
+          {/* Barra inferior única: etiqueta + puntos sin superposición */}
+          <div className="absolute inset-x-3.5 bottom-3.5 z-20 flex items-center justify-between gap-2">
+            <div className="pointer-events-none flex min-w-0 items-center gap-2 rounded-full border border-line/80 bg-ink/85 px-3 py-1.5 text-xs font-semibold text-bone backdrop-blur-md shadow-lg">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-brand animate-pulse" />
+              <span className="truncate">{HERO_SLIDES[actual].etiqueta}</span>
+            </div>
 
-          {/* Badge descriptivo de la foto actual */}
-          <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 rounded-full border border-line/80 bg-ink/85 px-3.5 py-1.5 text-xs font-semibold text-bone backdrop-blur-md shadow-lg pointer-events-none">
-            <span className="h-2 w-2 rounded-full bg-brand animate-pulse" />
-            <span>{HERO_SLIDES[actual].etiqueta}</span>
-          </div>
-
-          {/* Indicadores de diapositiva interactivos */}
-          <div className="absolute bottom-4 right-4 z-20 flex items-center gap-1.5 rounded-full border border-line/80 bg-ink/85 px-3 py-1.5 backdrop-blur-md shadow-lg">
-            {HERO_SLIDES.map((_, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setActual(idx)}
-                aria-label={`Ver foto ${idx + 1} del gimnasio`}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  idx === actual
-                    ? 'w-6 bg-brand shadow-[0_0_8px_rgba(255,194,26,0.6)]'
-                    : 'w-2 bg-bone/35 hover:bg-bone/80'
-                }`}
-              />
-            ))}
+            <div className="flex shrink-0 items-center gap-0.5 rounded-full border border-line/80 bg-ink/85 px-2 py-1 backdrop-blur-md shadow-lg">
+              {HERO_SLIDES.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setActual(idx)}
+                  aria-label={`Ver foto ${idx + 1} del gimnasio`}
+                  className="flex items-center justify-center p-1"
+                >
+                  <span
+                    className={`block h-1.5 rounded-full transition-all duration-300 ${
+                      idx === actual
+                        ? 'w-5 bg-brand shadow-[0_0_8px_rgba(255,194,26,0.6)]'
+                        : 'w-2 bg-bone/40 hover:bg-bone/80'
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -328,73 +314,44 @@ const PREGUNTAS_FAQ: FaqItem[] = [
 ];
 
 export function FaqAccordion() {
-  const [abierta, setAbierta] = useState<number | null>(null);
-
   return (
     <div className="divide-y divide-line/80 border-y border-line/80">
-      {PREGUNTAS_FAQ.map((item, idx) => {
-        const activa = abierta === idx;
-        const panelId = `faq-panel-${idx}`;
-        return (
-          <div
-            key={item.pregunta}
-            className={`transition-colors ${
-              activa ? 'bg-ink/40 border-l-2 border-l-brand' : 'hover:bg-ink/20'
-            }`}
-          >
-            <h3>
-              <button
-                type="button"
-                onClick={() => setAbierta(activa ? null : idx)}
-                aria-expanded={activa}
-                aria-controls={panelId}
-                className="flex min-h-16 w-full items-center justify-between gap-4 px-3 sm:px-4 py-4 text-left"
-              >
-                <span className="flex items-baseline gap-4">
-                  <span
-                    className={`font-mono text-xs font-bold transition-colors ${
-                      activa ? 'text-brand' : 'text-muted'
-                    }`}
-                  >
-                    0{idx + 1}
-                  </span>
-                  <span className="text-base font-semibold text-bone sm:text-lg">{item.pregunta}</span>
-                </span>
-                <ChevronDown
-                  size={18}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                  className={`shrink-0 transition-transform duration-200 ${
-                    activa ? 'rotate-180 text-brand' : 'text-muted'
-                  }`}
-                />
-              </button>
-            </h3>
-            {activa && (
-              <div id={panelId} className="anim-swap pb-5 pl-12 pr-8 text-sm leading-relaxed text-bone/80">
-                {item.respuesta}
-              </div>
-            )}
-          </div>
-        );
-      })}
+      {PREGUNTAS_FAQ.map((item, idx) => (
+        <div key={item.pregunta} className="px-3 py-4 sm:px-4">
+          <h3 className="flex items-baseline gap-3">
+            <span className="font-mono text-xs font-bold text-brand">0{idx + 1}</span>
+            <span className="text-base font-semibold text-bone sm:text-lg">{item.pregunta}</span>
+          </h3>
+          <p className="mt-1.5 pl-7 text-sm leading-relaxed text-bone/80">{item.respuesta}</p>
+        </div>
+      ))}
     </div>
   );
 }
 
 // ---------- 4. Formulario de Contacto / Inscripción ----------
 
+const TURNOS_RAPIDOS = [
+  { id: 'Mañana (6:00 am - 11:00 am)', label: 'Mañana' },
+  { id: 'Mediodía (11:00 am - 4:00 pm)', label: 'Mediodía' },
+  { id: 'Tarde / Noche (4:00 pm - 10:30 pm)', label: 'Tarde / Noche' },
+  { id: 'Sábados', label: 'Sábados' },
+];
+
 export function LeadContactForm({ planes }: { planes: PlanLandingItem[] }) {
-  const opcionesPlanes = [
-    `1 mes (Diario) - ${formatoPrecioLanding(precioPlan(planes, 30, 'diario'))}`,
-    `1 mes (Interdiario) - ${formatoPrecioLanding(precioPlan(planes, 30, 'interdiario'))}`,
-    `2 meses (Diario) - ${formatoPrecioLanding(precioPlan(planes, 60, 'diario'))}`,
-    `2 meses (Interdiario) - ${formatoPrecioLanding(precioPlan(planes, 60, 'interdiario'))}`,
-    `3 meses (Diario) - ${formatoPrecioLanding(precioPlan(planes, 90, 'diario'))}`,
-    `3 meses (Interdiario) - ${formatoPrecioLanding(precioPlan(planes, 90, 'interdiario'))}`,
-    `Semanal - ${formatoPrecioLanding(precioPase(planes, 7))}`,
-    `Por día - ${formatoPrecioLanding(precioPase(planes, 1))}`,
-  ];
+  const opcionesPlanes = useMemo(
+    () => [
+      `1 mes (Diario) - ${formatoPrecioLanding(precioPlan(planes, 30, 'diario'))}`,
+      `1 mes (Interdiario) - ${formatoPrecioLanding(precioPlan(planes, 30, 'interdiario'))}`,
+      `2 meses (Diario) - ${formatoPrecioLanding(precioPlan(planes, 60, 'diario'))}`,
+      `2 meses (Interdiario) - ${formatoPrecioLanding(precioPlan(planes, 60, 'interdiario'))}`,
+      `3 meses (Diario) - ${formatoPrecioLanding(precioPlan(planes, 90, 'diario'))}`,
+      `3 meses (Interdiario) - ${formatoPrecioLanding(precioPlan(planes, 90, 'interdiario'))}`,
+      `Semanal - ${formatoPrecioLanding(precioPase(planes, 7))}`,
+      `Por día - ${formatoPrecioLanding(precioPase(planes, 1))}`,
+    ],
+    [planes]
+  );
 
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
@@ -410,7 +367,9 @@ export function LeadContactForm({ planes }: { planes: PlanLandingItem[] }) {
     const onSelectPlan = (ev: Event) => {
       const custom = ev as CustomEvent<string>;
       if (typeof custom.detail === 'string' && custom.detail) {
-        setObjetivo(custom.detail);
+        const normalizado = custom.detail.trim().toLowerCase();
+        const coincidencia = opcionesPlanes.find((op) => op.toLowerCase() === normalizado);
+        setObjetivo(coincidencia ?? custom.detail);
         setExito(false);
         setRecienSeleccionado(true);
         window.setTimeout(() => setRecienSeleccionado(false), 3500);
@@ -418,7 +377,7 @@ export function LeadContactForm({ planes }: { planes: PlanLandingItem[] }) {
     };
     window.addEventListener('zentra:select-plan', onSelectPlan);
     return () => window.removeEventListener('zentra:select-plan', onSelectPlan);
-  }, []);
+  }, [opcionesPlanes]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -491,7 +450,7 @@ export function LeadContactForm({ planes }: { planes: PlanLandingItem[] }) {
       <div className="pointer-events-none absolute -right-20 -top-20 h-52 w-52 rounded-full bg-brand/10 blur-3xl" />
 
       {recienSeleccionado && (
-        <div className="mb-5 flex items-center justify-between gap-2 rounded-2xl border border-brand/60 bg-brand/10 p-3.5 text-xs font-semibold text-brand animate-swap">
+        <div className="mb-5 flex items-center justify-between gap-2 rounded-2xl border border-brand/60 bg-brand/10 p-3.5 text-xs font-semibold text-brand anim-swap">
           <div className="flex items-center gap-2">
             <CheckCircle2 size={16} className="text-brand shrink-0" />
             <span>Plan seleccionado: <strong className="text-bone">{objetivo}</strong></span>
@@ -555,7 +514,7 @@ export function LeadContactForm({ planes }: { planes: PlanLandingItem[] }) {
           />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-4">
           <div>
             <label htmlFor="lead-objetivo" className="label font-medium text-bone/90">
               Plan de interés
@@ -575,21 +534,29 @@ export function LeadContactForm({ planes }: { planes: PlanLandingItem[] }) {
           </div>
 
           <div>
-            <label htmlFor="lead-horario" className="label font-medium text-bone/90">
-              Turno preferido <span className="text-muted/70">(opcional)</span>
-            </label>
-            <select
-              id="lead-horario"
-              value={horario}
-              onChange={(e) => setHorario(e.target.value)}
-              className="field !bg-ink/80 focus:border-brand"
-            >
-              <option value="">Sin preferencia</option>
-              <option value="Mañana (6:00 am - 11:00 am)">Mañana (6:00 am - 11:00 am)</option>
-              <option value="Mediodía (11:00 am - 4:00 pm)">Mediodía (11:00 am - 4:00 pm)</option>
-              <option value="Tarde / Noche (4:00 pm - 10:30 pm)">Tarde / Noche (4:00 pm - 10:30 pm)</option>
-              <option value="Sábados">Sábados (7:00 am - 10:00 pm)</option>
-            </select>
+            <span className="label font-medium text-bone/90">
+              Turno preferido <span className="text-muted/70">(opcional, 1 clic)</span>
+            </span>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Turno preferido">
+              {TURNOS_RAPIDOS.map((t) => {
+                const activo = horario === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={activo}
+                    onClick={() => setHorario(activo ? '' : t.id)}
+                    className={`min-h-10 rounded-md border px-2.5 py-2 text-xs font-semibold transition-colors ${
+                      activo
+                        ? 'border-brand bg-brand/15 text-brand'
+                        : 'border-line bg-ink/80 text-muted hover:border-bone/30 hover:text-bone'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 

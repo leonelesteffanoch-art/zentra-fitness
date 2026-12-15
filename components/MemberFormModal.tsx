@@ -74,6 +74,7 @@ interface Props {
   socioEditar?: SocioEstado | null;
   borradorInicial?: BorradorNuevoSocio | null;
   valoresIniciales?: {
+    dni?: string;
     nombres?: string;
     apellidos?: string;
     telefono?: string;
@@ -105,7 +106,9 @@ export function MemberFormModal({
   const esEdicion = Boolean(socioEditar);
   const borrador = !esEdicion ? borradorInicial ?? null : null;
 
-  const [dni, setDni] = useState(socioEditar?.dni ?? borrador?.dni ?? '');
+  const [dni, setDni] = useState(
+    socioEditar?.dni ?? borrador?.dni ?? valoresIniciales?.dni ?? ''
+  );
   const [nombres, setNombres] = useState(
     socioEditar?.nombres ?? borrador?.nombres ?? valoresIniciales?.nombres ?? ''
   );

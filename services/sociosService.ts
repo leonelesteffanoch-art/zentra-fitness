@@ -154,6 +154,7 @@ export async function listarSocios(gymId: string, pagina = 0): Promise<Socio[]> 
     .from('socios')
     .select('id, gym_id, dni, nombres, apellidos, telefono, email, foto_url, activo, created_at')
     .eq('gym_id', gymId)
+    .eq('activo', true)
     .order('created_at', { ascending: false })
     .range(desde, desde + LIMITE_LISTADO - 1);
   if (error) throw new Error(error.message);
@@ -185,6 +186,90 @@ export async function actualizarSocio(
     if (error.code === '23505') throw new Error('Ya existe otro socio registrado con ese DNI');
     throw new Error(error.message);
   }
+}
+
+export interface ResumenBajaSocio {
+  tieneHistorial: boolean;
+  membresias: number;
+  asistencias: number;
+  ventas: number;
+  movimientos: number;
+}
+
+/** Consulta si el socio tiene registros vinculados para anticipar si se eliminará o archivará. */
+export async function resumenHistorialParaBaja(socioId: string): Promise<ResumenBajaSocio> {
+  const [mRes, aRes, vRes, mcRes] = await Promise.all([
+    supabase.from('membresias').select('id', { count: 'exact', head: true }).eq('socio_id', socioId),
+    supabase.from('asistencias').select('id', { count: 'exact', head: true }).eq('socio_id', socioId),
+    supabase.from('ventas_productos').select('id', { count: 'exact', head: true }).eq('socio_id', socioId),
+    supabase.from('movimientos_caja').select('id', { count: 'exact', head: true }).eq('socio_id', socioId),
+  ]);
+  for (const r of [mRes, aRes, vRes, mcRes]) {
+    if (r.error) throw new Error(r.error.message);
+  }
+  const membresias = mRes.count ?? 0;
+  const asistencias = aRes.count ?? 0;
+  const ventas = vRes.count ?? 0;
+  const movimientos = mcRes.count ?? 0;
+  return {
+    tieneHistorial: membresias + asistencias + ventas + movimientos > 0,
+    membresias,
+    asistencias,
+    ventas,
+    movimientos,
+  };
+}
+
+/**
+ * Da de baja a un socio de forma híbrida:
+ * - Si no tiene historial en membresías, asistencias, ventas o caja: elimina la fila por completo.
+ * - Si ya tiene historial: archiva (activo = false) y libera su DNI para que pueda re-inscribirse en el futuro.
+ */
+export async function darDeBajaSocio(
+  socioId: string,
+  dniActual: string
+): Promise<{ eliminado: boolean; archivado: boolean }> {
+  const { error: delErr } = await supabase.from('socios').delete().eq('id', socioId);
+  if (!delErr) {
+    return { eliminado: true, archivado: false };
+  }
+  if (delErr.code && delErr.code !== '23503') {
+    throw new Error(delErr.message);
+  }
+
+  const { data: actual, error: readErr } = await supabase
+    .from('socios')
+    .select('dni, observaciones')
+    .eq('id', socioId)
+    .maybeSingle();
+
+  if (readErr || !actual) {
+    throw new Error(readErr?.message ?? 'No se encontró el socio para dar de baja');
+  }
+
+  const dniOriginal = String(actual.dni ?? dniActual);
+  const dniArchivado = dniOriginal.includes('__BAJA_')
+    ? dniOriginal
+    : `${dniOriginal}__BAJA_${socioId.slice(0, 8)}`;
+  const notaBaja = `[Baja · DNI: ${dniOriginal}]`;
+  const obsActual = (actual.observaciones as string | null)?.trim();
+  const nuevasObs = obsActual
+    ? obsActual.includes(notaBaja)
+      ? obsActual
+      : `${obsActual}\n${notaBaja}`
+    : notaBaja;
+
+  const { error: updErr } = await supabase
+    .from('socios')
+    .update({
+      activo: false,
+      dni: dniArchivado,
+      observaciones: nuevasObs,
+    })
+    .eq('id', socioId);
+
+  if (updErr) throw new Error(updErr.message);
+  return { eliminado: false, archivado: true };
 }
 
 // ---------- Planes y membresías ----------

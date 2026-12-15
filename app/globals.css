@@ -116,6 +116,15 @@ body {
     background: var(--bone);
     box-shadow: 0 4px 14px -4px rgba(255, 194, 26, 0.25);
   }
+  .btn-sm {
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+    font-size: 0.75rem;
+  }
+  .btn-lg {
+    min-height: 3rem;
+    padding: 0 1.5rem;
+  }
   .btn-enter {
     background: var(--ok);
     color: #052e16;
@@ -345,14 +354,6 @@ body {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .marquee-track,
-  .anim-swap,
-  .anim-progress {
-    animation: none !important;
-  }
-}
-
 /* Foco visible con estilo propio */
 :focus-visible {
   outline: 2px solid var(--brand);
@@ -360,6 +361,11 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .marquee-track,
+  .anim-swap,
+  .anim-progress {
+    animation: none !important;
+  }
   * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;

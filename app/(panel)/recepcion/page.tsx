@@ -27,7 +27,7 @@ import {
   type AsistenciaHoyDetalle,
 } from '@/services/asistenciasService';
 import { turnoAbierto } from '@/services/cajaService';
-import { estadoDatosSocio, formatearNombreSocio, soles } from '@/lib/formato';
+import { capitalizarNombre, estadoDatosSocio, formatearNombreSocio, soles } from '@/lib/formato';
 import type { Asistencia, Semaforo, SocioEstado, TurnoCaja } from '@/types';
 
 const BADGE_ESTADO: Record<Semaforo, { cls: string; txt: string }> = {
@@ -320,11 +320,18 @@ export default function RecepcionPage() {
   }, [ingresosHoy]);
 
   const hayTurno = turnoActual !== null && turnoActual !== undefined;
+  const terminoTrim = termino.trim();
+  const valoresDesdeBusqueda =
+    !borradorNuevoSocio && resultados.length === 0 && terminoTrim.length >= 2
+      ? /^\d+$/.test(terminoTrim)
+        ? { dni: terminoTrim }
+        : { nombres: capitalizarNombre(terminoTrim) }
+      : undefined;
 
   return (
-    <div className="panel-fade-in space-y-6">
+    <div className="panel-fade-in space-y-5">
       {/* Encabezado y Acciones */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line/70 pb-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line/70 pb-4">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-widest text-muted">
             Control de acceso y atención
@@ -512,8 +519,8 @@ export default function RecepcionPage() {
       )}
 
       {/* Cinta de KPIs en vivo de Recepción */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="panel-card flex items-center justify-between gap-4 p-5">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="panel-card flex items-center justify-between gap-4 p-4">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
               Asistencias de hoy
@@ -530,7 +537,7 @@ export default function RecepcionPage() {
           </div>
         </div>
 
-        <div className="panel-card flex flex-col justify-between p-5">
+        <div className="panel-card flex flex-col justify-between p-4">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
               Estado de asistencias
@@ -571,7 +578,7 @@ export default function RecepcionPage() {
           </div>
         </div>
 
-        <div className="panel-card flex items-center justify-between gap-3 p-5">
+        <div className="panel-card flex items-center justify-between gap-3 p-4">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
               Estado de Caja
@@ -691,11 +698,11 @@ export default function RecepcionPage() {
               <span className="text-[11px] text-muted">6:00 – 22:00</span>
             </div>
 
-            <div className="mt-5 flex items-start gap-2 pt-3">
+            <div className="mt-3 flex items-start gap-2">
               {/* Eje Y discreto */}
               <div
                 aria-hidden="true"
-                className="mt-9 flex h-28 w-5 shrink-0 flex-col justify-between text-right font-mono text-[9px] leading-none text-muted/70 tabular-nums"
+                className="mt-6 flex h-28 w-5 shrink-0 flex-col justify-between text-right font-mono text-[9px] leading-none text-muted/70 tabular-nums"
               >
                 <span>{metricasHoy.escalaMax}</span>
                 <span>{Math.round(metricasHoy.escalaMax / 2)}</span>
@@ -706,7 +713,7 @@ export default function RecepcionPage() {
                 {/* Líneas guía horizontales muy tenues */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-9 flex h-28 flex-col justify-between"
+                  className="pointer-events-none absolute inset-x-0 top-6 flex h-28 flex-col justify-between"
                 >
                   <span className="border-t border-dashed border-line/45" />
                   <span className="border-t border-dashed border-line/45" />
@@ -718,7 +725,7 @@ export default function RecepcionPage() {
                     horaActualLima !== null && horaActualLima >= f.h && horaActualLima < f.h + 2;
                   const alturaPct =
                     f.cant === 0
-                      ? 5
+                      ? 0
                       : Math.max(10, Math.round((f.cant / metricasHoy.escalaMax) * 100));
                   return (
                     <div
@@ -726,7 +733,7 @@ export default function RecepcionPage() {
                       className="group relative z-10 flex min-w-0 flex-1 flex-col items-center gap-1"
                       title={`${f.label}${esAhora ? ' (Ahora)' : ''}: ${f.cant} ingresos`}
                     >
-                      <div className="flex h-8 flex-col items-center justify-end gap-0.5 leading-none">
+                      <div className="flex h-5 flex-col items-center justify-end gap-0.5 leading-none">
                         {esAhora && (
                           <span className="rounded border border-brand/40 bg-brand/15 px-1 py-0.5 text-[8px] font-bold uppercase tracking-wider text-brand">
                             Ahora
@@ -739,22 +746,18 @@ export default function RecepcionPage() {
                         )}
                       </div>
                       <div
-                        className={`flex h-28 w-full items-end justify-center rounded-t p-0.5 transition-colors ${
+                        className={`flex h-28 w-full items-end justify-center rounded-t px-0.5 pt-0.5 transition-colors ${
                           esAhora
                             ? 'border border-brand/55 bg-brand/5 ring-1 ring-brand/15'
                             : 'bg-surface-2/60'
                         }`}
                       >
-                        <div
-                          className={`w-full rounded-t transition-all duration-500 ${
-                            f.cant > 0
-                              ? 'bg-gradient-to-t from-brand/60 to-brand group-hover:brightness-110'
-                              : esAhora
-                              ? 'bg-brand/35'
-                              : 'bg-line/40'
-                          }`}
-                          style={{ height: `${alturaPct}%` }}
-                        />
+                        {alturaPct > 0 && (
+                          <div
+                            className="w-full rounded-t bg-gradient-to-t from-brand/60 to-brand transition-all duration-500 group-hover:brightness-110"
+                            style={{ height: `${alturaPct}%` }}
+                          />
+                        )}
                       </div>
                       <span
                         className={`font-mono text-[9px] tabular-nums sm:text-[10px] ${
@@ -784,6 +787,7 @@ export default function RecepcionPage() {
           permitirIngresoHoy
           socioEditar={modalSocio === 'editar' ? seleccionado : null}
           borradorInicial={modalSocio === 'nuevo' ? borradorNuevoSocio : null}
+          valoresIniciales={modalSocio === 'nuevo' ? valoresDesdeBusqueda : undefined}
           onApartar={modalSocio === 'nuevo' ? guardarBorrador : undefined}
           onClose={() => {
             if (modalSocio === 'nuevo') descartarBorrador();

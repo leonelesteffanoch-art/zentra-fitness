@@ -6,6 +6,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   BarChart3,
+  Calendar,
   Download,
   Dumbbell,
   Layers,
@@ -14,7 +15,6 @@ import {
   PieChart,
   Shield,
   ShoppingBag,
-  Wallet,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useAuth } from '@/components/AuthProvider';
@@ -59,7 +59,7 @@ export default function AdminPage() {
   const [comparativa, setComparativa] = useState<ComparativaMeses | null>(null);
   const [desglosePlanes, setDesglosePlanes] = useState<DesglosePlan[]>([]);
   const [desgloseProds, setDesgloseProds] = useState<DesgloseProducto[]>([]);
-  const [pestana, setPestana] = useState<'todo' | 'finanzas' | 'catalogo' | 'personal'>('todo');
+  const [pestana, setPestana] = useState<'resumen' | 'analisis' | 'catalogo' | 'personal'>('resumen');
   const [diaSeleccionado, setDiaSeleccionado] = useState<string | null>(null);
   const [recargaCalendario, setRecargaCalendario] = useState(0);
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
@@ -282,6 +282,16 @@ export default function AdminPage() {
   const totalMostrador = desgloseProds.reduce((s, p) => s + p.total, 0);
   const unidadesMostrador = desgloseProds.reduce((s, p) => s + p.unidades, 0);
 
+  const hoy = hoyLima();
+  const presetsFecha = [
+    { label: 'Hoy', val: 0 as const, desdeEsp: hoy },
+    { label: '7d', val: 7 as const, desdeEsp: sumarDias(hoy, -7) },
+    { label: 'Este mes', val: 'mes' as const, desdeEsp: `${hoy.slice(0, 8)}01` },
+    { label: '30d', val: 30 as const, desdeEsp: sumarDias(hoy, -30) },
+    { label: '90d', val: 90 as const, desdeEsp: sumarDias(hoy, -90) },
+  ];
+  const mostrarControlesFecha = pestana === 'resumen' || pestana === 'analisis';
+
   return (
     <div className="panel-fade-in space-y-6">
       {/* Cabecera y Filtro de rango + Atajos rápidos */}
@@ -295,93 +305,108 @@ export default function AdminPage() {
           </h1>
         </div>
 
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-1.5 xl:flex-nowrap">
-          {/* Atajos de fecha */}
-          <div className="flex w-full flex-wrap items-center justify-between gap-0.5 rounded-md border border-line bg-surface p-1 sm:h-9 sm:w-auto sm:flex-nowrap sm:justify-start">
-            {(
-              [
-                { label: 'Hoy', val: 0 as const },
-                { label: '7d', val: 7 as const },
-                { label: 'Este mes', val: 'mes' as const },
-                { label: '30d', val: 30 as const },
-                { label: '90d', val: 90 as const },
-              ]
-            ).map((preset) => (
-              <button
-                key={preset.label}
-                type="button"
-                onClick={() => aplicarRangoRapido(preset.val)}
-                className="flex-1 rounded px-2 py-1 text-center text-xs font-medium text-muted transition-colors hover:bg-surface-2 hover:text-bone sm:flex-initial"
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-surface px-2.5 py-2 sm:h-9 sm:w-auto sm:flex-nowrap sm:justify-start sm:gap-1.5 sm:py-0">
-            <div className="flex items-center gap-1.5">
-              <label
-                htmlFor="admin-desde"
-                className="select-none text-[11px] font-medium text-muted"
-              >
-                Desde
-              </label>
-              <input
-                id="admin-desde"
-                type="date"
-                value={desde}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setDesde(v);
-                  void consultarPeriodo(v, hasta);
-                }}
-                className="border-0 bg-transparent p-0 font-mono text-xs text-bone outline-none [color-scheme:dark]"
-              />
+        {mostrarControlesFecha && (
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-1.5 xl:flex-nowrap">
+            {/* Atajos de fecha con estado activo claro */}
+            <div className="flex w-full flex-wrap items-center justify-between gap-0.5 rounded-md border border-line bg-surface p-1 sm:h-9 sm:w-auto sm:flex-nowrap sm:justify-start">
+              {presetsFecha.map((preset) => {
+                const activo = hasta === hoy && desde === preset.desdeEsp;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    aria-pressed={activo}
+                    onClick={() => aplicarRangoRapido(preset.val)}
+                    className={`flex-1 rounded px-2.5 py-1 text-center text-xs transition-colors sm:flex-initial ${
+                      activo
+                        ? 'bg-brand font-semibold text-ink'
+                        : 'font-medium text-muted hover:bg-surface-2 hover:text-bone'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
             </div>
-            <span className="hidden h-4 w-px bg-line/80 sm:block" aria-hidden="true" />
-            <div className="flex items-center gap-1.5">
-              <label
-                htmlFor="admin-hasta"
-                className="select-none text-[11px] font-medium text-muted"
-              >
-                Hasta
-              </label>
-              <input
-                id="admin-hasta"
-                type="date"
-                value={hasta}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setHasta(v);
-                  void consultarPeriodo(desde, v);
-                }}
-                className="border-0 bg-transparent p-0 font-mono text-xs text-bone outline-none [color-scheme:dark]"
-              />
-            </div>
-          </div>
 
-          <button
-            type="button"
-            disabled={exportando}
-            onClick={exportarExcel}
-            className="btn btn-secondary h-9 w-full !min-h-9 whitespace-nowrap !px-3 text-xs sm:w-auto"
-          >
-            {exportando ? (
-              <Loader2 size={15} strokeWidth={1.75} className="animate-spin" />
-            ) : (
-              <Download size={15} strokeWidth={1.75} />
-            )}
-            Exportar Excel
-          </button>
-        </div>
+            <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-surface px-2.5 py-2 sm:h-9 sm:w-auto sm:flex-nowrap sm:justify-start sm:gap-1.5 sm:py-0">
+              <div className="flex items-center gap-1.5">
+                <label
+                  htmlFor="admin-desde"
+                  className="select-none text-[11px] font-medium text-muted"
+                >
+                  Desde
+                </label>
+                <input
+                  id="admin-desde"
+                  type="date"
+                  value={desde}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setDesde(v);
+                    void consultarPeriodo(v, hasta);
+                  }}
+                  className="border-0 bg-transparent p-0 font-mono text-xs text-bone outline-none [color-scheme:dark]"
+                />
+              </div>
+              <span className="hidden h-4 w-px bg-line/80 sm:block" aria-hidden="true" />
+              <div className="flex items-center gap-1.5">
+                <label
+                  htmlFor="admin-hasta"
+                  className="select-none text-[11px] font-medium text-muted"
+                >
+                  Hasta
+                </label>
+                <input
+                  id="admin-hasta"
+                  type="date"
+                  value={hasta}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setHasta(v);
+                    void consultarPeriodo(desde, v);
+                  }}
+                  className="border-0 bg-transparent p-0 font-mono text-xs text-bone outline-none [color-scheme:dark]"
+                />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPestana('resumen');
+                setDiaSeleccionado(hoy);
+              }}
+              className="btn btn-secondary h-9 !min-h-9 whitespace-nowrap !border-brand/40 !bg-brand/10 !px-3 text-xs !text-brand hover:!bg-brand/20"
+              title="Abrir detalle completo de caja y asistencias de hoy"
+            >
+              <Calendar size={14} strokeWidth={1.75} />
+              Ver hoy
+            </button>
+
+            <button
+              type="button"
+              disabled={exportando}
+              onClick={exportarExcel}
+              className="btn btn-secondary h-9 w-full !min-h-9 whitespace-nowrap !px-3 text-xs sm:w-auto"
+            >
+              {exportando ? (
+                <Loader2 size={15} strokeWidth={1.75} className="animate-spin" />
+              ) : (
+                <Download size={15} strokeWidth={1.75} />
+              )}
+              Exportar Excel
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Sub-navegación rápida de secciones de Administración */}
+      {/* Sub-navegación sin duplicación entre secciones */}
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Secciones de administración">
         {(
           [
-            { id: 'todo', label: 'Resumen', icon: <Layers size={14} /> },
-            { id: 'finanzas', label: 'Finanzas', icon: <Wallet size={14} /> },
+            { id: 'resumen', label: 'Resumen', icon: <Layers size={14} /> },
+            { id: 'analisis', label: 'Análisis y asistencias', icon: <BarChart3 size={14} /> },
             { id: 'catalogo', label: 'Catálogo', icon: <Package size={14} /> },
             { id: 'personal', label: 'Equipo', icon: <Shield size={14} /> },
           ] as const
@@ -409,7 +434,7 @@ export default function AdminPage() {
 
       <ToastBanner aviso={aviso} onClose={() => setAviso(null)} />
 
-      {(pestana === 'todo' || pestana === 'finanzas') && (
+      {pestana === 'resumen' && (
         <>
           {/* 1. Balance del período: Flujo neto + comparativa mensual compacta */}
           <section aria-label="Balance del período" className="space-y-3">
@@ -423,7 +448,7 @@ export default function AdminPage() {
                     title={`${comparativa.nombreMesActual}: ${soles(comparativa.mesActualTotal)} vs ${comparativa.nombreMesAnterior}: ${soles(comparativa.mesAnteriorTotal)}`}
                     className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1 text-xs"
                   >
-                    <span className="text-muted">vs {comparativa.nombreMesAnterior}:</span>
+                    <span className="text-muted">Mes vs {comparativa.nombreMesAnterior}:</span>
                     {comparativa.porcentajeVariacion >= 0 ? (
                       <span className="inline-flex items-center gap-0.5 font-mono font-bold text-ok">
                         <ArrowUpRight size={14} strokeWidth={2.5} />+{comparativa.porcentajeVariacion}%
@@ -483,7 +508,14 @@ export default function AdminPage() {
             />
           )}
 
-          {/* 1.2 Evolución diaria (barras) + Métodos de pago (pastel) */}
+          {/* 1.2 Salud general del padrón */}
+          {gymId && <GymStatsSection gymId={gymId} seccion="salud" />}
+        </>
+      )}
+
+      {pestana === 'analisis' && (
+        <>
+          {/* 2.1 Evolución diaria (barras) + Métodos de pago (pastel) */}
           <div className="grid gap-6 lg:grid-cols-2">
             <section aria-label="Evolución diaria" className="panel-card p-5">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3">
@@ -517,7 +549,10 @@ export default function AdminPage() {
                       highlight: d.fecha === diaSeleccionado,
                     }))}
                     formatShort={(v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`)}
-                    onBarClick={(fecha) => setDiaSeleccionado(fecha)}
+                    onBarClick={(fecha) => {
+                      setPestana('resumen');
+                      setDiaSeleccionado(fecha);
+                    }}
                   />
                 </div>
               )}
@@ -541,7 +576,7 @@ export default function AdminPage() {
             </section>
           </div>
 
-          {/* 1.4 Desglose de ingresos por Plan (pastel) y por Producto de mostrador */}
+          {/* 2.2 Desglose de ingresos por Plan (pastel) y por Producto de mostrador */}
           <div className="grid gap-6 lg:grid-cols-2">
             {/* Desglose por Plan en gráfico de pastel */}
             <section aria-label="Ingresos por Plan" className="panel-card space-y-4 p-5">
@@ -616,16 +651,14 @@ export default function AdminPage() {
               )}
             </section>
           </div>
+
+          {/* 2.3 Asistencias por día y franjas horarias */}
+          {gymId && <GymStatsSection gymId={gymId} seccion="asistencias" />}
         </>
       )}
 
-      {/* 1.5 Estadísticas operativas */}
-      {gymId && (pestana === 'todo' || pestana === 'finanzas') && (
-        <GymStatsSection gymId={gymId} />
-      )}
-
-      {/* 2. Gestión de precios y catálogo */}
-      {gymId && (pestana === 'todo' || pestana === 'catalogo') && (
+      {/* 3. Gestión de precios y catálogo */}
+      {gymId && pestana === 'catalogo' && (
         <section aria-label="Planes y productos" className="space-y-3">
           <h2 className="section-title text-lg">Planes y productos</h2>
           <CatalogManager
@@ -641,8 +674,8 @@ export default function AdminPage() {
         </section>
       )}
 
-      {/* 3. Personal y permisos + Limpieza de datos de prueba */}
-      {perfil && (pestana === 'todo' || pestana === 'personal') && (
+      {/* 4. Personal y permisos + Limpieza de datos de prueba */}
+      {perfil && pestana === 'personal' && (
         <StaffManager
           adminId={perfil.id}
           onSuccess={(texto) => setAviso({ tipo: 'ok', texto })}

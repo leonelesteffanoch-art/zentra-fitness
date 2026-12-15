@@ -17,10 +17,12 @@ import {
   RefreshCw,
   Upload,
   UserPlus,
+  UserX,
   Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
+import { Portal } from '@/components/Portal';
 import { SearchBar } from '@/components/SearchBar';
 import { MemberFormModal } from '@/components/MemberFormModal';
 import { EditMembershipModal } from '@/components/EditMembershipModal';
@@ -30,11 +32,14 @@ import { ToastBanner } from '@/components/ToastBanner';
 import {
   anularMembresia,
   buscarSocios,
+  darDeBajaSocio,
   listarSociosEstado,
   membresiasDeSocio,
   obtenerResumenPadron,
   obtenerSocioEstadoPorId,
+  resumenHistorialParaBaja,
   type FiltroEstadoSocio,
+  type ResumenBajaSocio,
   type ResumenPadronSocios,
 } from '@/services/sociosService';
 import { ultimasAsistencias } from '@/services/asistenciasService';
@@ -60,13 +65,13 @@ const BADGE_SEMAFORO: Record<Semaforo, { cls: string; txt: string }> = {
   ROJO: { cls: 'bg-bad/15 text-bad ring-1 ring-bad/30', txt: 'Vencido' },
 };
 
-const FILTROS: { id: FiltroEstadoSocio; label: string; activeCls: string }[] = [
-  { id: 'todos', label: 'Todos', activeCls: 'bg-brand text-ink shadow-xs' },
-  { id: 'activos', label: 'Activos', activeCls: 'bg-ok text-[#052e16] shadow-xs' },
-  { id: 'por_vencer', label: 'Por vencer', activeCls: 'bg-warn text-ink shadow-xs' },
-  { id: 'vencidos', label: 'Vencidos', activeCls: 'bg-bad text-white shadow-xs' },
-  { id: 'morosos', label: 'Con saldo', activeCls: 'bg-warn text-ink shadow-xs' },
-];
+const ETIQUETA_FILTRO: Record<FiltroEstadoSocio, string> = {
+  todos: 'Todos',
+  activos: 'Activos',
+  por_vencer: 'Por vencer (≤3d)',
+  vencidos: 'Vencidos',
+  morosos: 'Con saldo',
+};
 
 export default function SociosPage() {
   const { perfil } = useAuth();
@@ -98,6 +103,13 @@ export default function SociosPage() {
   const [anulandoId, setAnulandoId] = useState<string | null>(null);
   const [motivoAnular, setMotivoAnular] = useState('');
   const [procesandoAccion, setProcesandoAccion] = useState(false);
+  const [verTodoHistorial, setVerTodoHistorial] = useState(false);
+
+  // Acción híbrida para dar de baja / eliminar socio (staff)
+  const [socioBaja, setSocioBaja] = useState<SocioEstado | null>(null);
+  const [resumenBaja, setResumenBaja] = useState<ResumenBajaSocio | null>(null);
+  const [cargandoResumenBaja, setCargandoResumenBaja] = useState(false);
+  const [procesandoBaja, setProcesandoBaja] = useState(false);
 
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
 
@@ -175,6 +187,7 @@ export default function SociosPage() {
   const cargarFicha = useCallback(async (socio: SocioEstado) => {
     setSeleccionado(socio);
     setAnulandoId(null);
+    setVerTodoHistorial(false);
     setCargandoHistorial(true);
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       requestAnimationFrame(() => {
@@ -243,6 +256,52 @@ export default function SociosPage() {
       });
     } finally {
       setProcesandoAccion(false);
+    }
+  }
+
+  async function abrirModalBaja(socio: SocioEstado) {
+    setSocioBaja(socio);
+    setResumenBaja(null);
+    setCargandoResumenBaja(true);
+    try {
+      const resumen = await resumenHistorialParaBaja(socio.socio_id);
+      setResumenBaja(resumen);
+    } catch {
+      // Si falla el conteo previo, se asume el flujo conservador (archivo o confirmación directa)
+      setResumenBaja(null);
+    } finally {
+      setCargandoResumenBaja(false);
+    }
+  }
+
+  async function handleConfirmarBaja() {
+    if (!socioBaja) return;
+    const objetivo = socioBaja;
+    setProcesandoBaja(true);
+    setAviso(null);
+    try {
+      const res = await darDeBajaSocio(objetivo.socio_id, objetivo.dni);
+      setSocioBaja(null);
+      setResumenBaja(null);
+      setSeleccionado(null);
+      setHistorial([]);
+      setAsistenciasSocio([]);
+      setAnulandoId(null);
+      await cargarListado(termino, pagina, filtro, true);
+      const nombre = formatearNombreSocio(objetivo);
+      setAviso({
+        tipo: 'ok',
+        texto: res.eliminado
+          ? `Socio "${nombre}" eliminado permanentemente (no tenía historial).`
+          : `Socio "${nombre}" dado de baja y ocultado del padrón. Su historial en caja se mantiene intacto.`,
+      });
+    } catch (e) {
+      setAviso({
+        tipo: 'error',
+        texto: e instanceof Error ? e.message : 'No se pudo dar de baja al socio',
+      });
+    } finally {
+      setProcesandoBaja(false);
     }
   }
 
@@ -485,7 +544,7 @@ export default function SociosPage() {
         </div>
       )}
 
-      {/* Buscador + Chips de filtro rápido */}
+      {/* Buscador + indicador único del filtro activo (las tarjetas de arriba ya filtran) */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="w-full sm:max-w-md">
           <SearchBar
@@ -496,25 +555,24 @@ export default function SociosPage() {
           />
         </div>
 
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por estado">
-          {FILTROS.map((f) => {
-            const activo = filtro === f.id;
-            return (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          {filtro !== 'todos' ? (
+            <>
+              <span className="rounded-md border border-brand/40 bg-brand/10 px-2.5 py-1 font-medium text-brand">
+                Filtro: {ETIQUETA_FILTRO[filtro]}
+              </span>
               <button
-                key={f.id}
                 type="button"
-                onClick={() => cambiarFiltro(f.id)}
-                aria-pressed={activo}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
-                  activo
-                    ? f.activeCls
-                    : 'border border-line bg-surface text-muted hover:bg-surface-2 hover:text-bone'
-                }`}
+                onClick={() => cambiarFiltro('todos')}
+                className="btn btn-ghost !min-h-8 !px-2.5 text-xs"
               >
-                {f.label}
+                <X size={13} strokeWidth={1.75} />
+                Ver todos
               </button>
-            );
-          })}
+            </>
+          ) : (
+            <span>Toca una tarjeta de arriba para filtrar el listado</span>
+          )}
         </div>
       </div>
 
@@ -660,11 +718,13 @@ export default function SociosPage() {
           )}
         </section>
 
-        {/* Columna derecha: EmptyState o Ficha ordenada (sticky con scroll interno en escritorio) */}
+        {/* Columna derecha: EmptyState (solo desktop) o Ficha ordenada */}
         <section
           ref={detalleRef}
           aria-label="Detalle del socio"
-          className="panel-card p-5 lg:sticky lg:top-6 lg:max-h-[calc(100vh-20rem)] lg:overflow-y-auto"
+          className={`panel-card p-5 lg:sticky lg:top-6 lg:max-h-[calc(100vh-20rem)] lg:overflow-y-auto ${
+            !seleccionado ? 'hidden lg:block' : ''
+          }`}
         >
           {!seleccionado ? (
             <div className="flex flex-col items-center py-10 text-center">
@@ -708,25 +768,37 @@ export default function SociosPage() {
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setModalSocio('editar')}
-                  className={`btn !min-h-9 !px-3 text-xs ${
-                    datosPendientes?.incompleto
-                      ? '!border !border-warn/70 !bg-warn/15 !text-warn font-semibold hover:!bg-warn/25'
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalSocio('editar')}
+                    className={`btn !min-h-9 !px-3 text-xs ${
+                      datosPendientes?.incompleto
+                        ? '!border !border-warn/70 !bg-warn/15 !text-warn font-semibold hover:!bg-warn/25'
+                        : datosPendientes?.sinTelefono
+                        ? '!border !border-warn/50 !bg-warn/10 !text-warn font-medium hover:!bg-warn/20'
+                        : 'btn-secondary !border-sky-400/40 !bg-sky-500/12 !text-sky-300 hover:!bg-sky-500/20'
+                    }`}
+                    title="Editar datos del socio"
+                  >
+                    <Edit3 size={14} strokeWidth={1.75} />
+                    {datosPendientes?.incompleto
+                      ? 'Completar datos'
                       : datosPendientes?.sinTelefono
-                      ? '!border !border-warn/50 !bg-warn/10 !text-warn font-medium hover:!bg-warn/20'
-                      : 'btn-secondary !border-sky-400/40 !bg-sky-500/12 !text-sky-300 hover:!bg-sky-500/20'
-                  }`}
-                  title="Editar datos del socio"
-                >
-                  <Edit3 size={14} strokeWidth={1.75} />
-                  {datosPendientes?.incompleto
-                    ? 'Completar datos'
-                    : datosPendientes?.sinTelefono
-                    ? 'Agregar teléfono'
-                    : 'Editar datos'}
-                </button>
+                      ? 'Agregar teléfono'
+                      : 'Editar datos'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void abrirModalBaja(seleccionado)}
+                    className="btn btn-secondary !min-h-9 !px-3 !border-bad/35 !bg-bad/10 !text-bad hover:!bg-bad/20 text-xs"
+                    title="Eliminar si no tiene historial o dar de baja del padrón"
+                  >
+                    <UserX size={14} strokeWidth={1.75} />
+                    Dar de baja
+                  </button>
+                </div>
               </div>
 
               {/* 2. Datos del socio */}
@@ -939,7 +1011,22 @@ export default function SociosPage() {
 
               {/* 4. Membresías registradas */}
               <div className="space-y-3 border-t border-line/70 pt-5">
-                <h3 className="text-xs font-medium text-muted">Membresías registradas</h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-medium text-muted">
+                    Membresías registradas{historial.length > 0 ? ` (${historial.length})` : ''}
+                  </h3>
+                  {historial.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setVerTodoHistorial((v) => !v)}
+                      className="text-xs font-medium text-brand hover:underline"
+                    >
+                      {verTodoHistorial
+                        ? 'Ver menos'
+                        : `Ver todas (${historial.length})`}
+                    </button>
+                  )}
+                </div>
 
                 {cargandoHistorial ? (
                   <div className="py-6 text-muted">
@@ -951,7 +1038,7 @@ export default function SociosPage() {
                   </p>
                 ) : (
                   <ul className="space-y-3">
-                    {historial.map((m) => {
+                    {(verTodoHistorial ? historial : historial.slice(0, 2)).map((m) => {
                       const anulada = m.estado === 'ANULADO';
                       const esVigenteActual =
                         !anulada && m.membresia_id === seleccionado.membresia_id;
@@ -1165,6 +1252,137 @@ export default function SociosPage() {
             await cargarListado('', 0, filtro, true);
           }}
         />
+      )}
+
+      {/* Modal Confirmar Baja / Eliminación de Socio */}
+      {socioBaja && (
+        <Portal>
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+          >
+            <div className="panel-card modal-animate max-h-[90vh] w-full max-w-md overflow-y-auto p-6 shadow-xl">
+              <div className="flex items-center justify-between gap-2 border-b border-line/60 pb-3">
+                <div className="flex items-center gap-2 text-bad">
+                  <UserX size={18} strokeWidth={1.75} />
+                  <h3 className="text-base font-bold text-bone">Dar de baja a socio</h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={procesandoBaja}
+                  onClick={() => setSocioBaja(null)}
+                  className="text-muted hover:text-bone disabled:opacity-40"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-3 text-xs">
+                <div className="rounded-md bg-surface-2 px-3.5 py-2.5">
+                  <p className="text-sm font-semibold text-bone">
+                    {formatearNombreSocio(socioBaja)}
+                  </p>
+                  <p className="mt-0.5 font-mono text-muted">DNI: {socioBaja.dni}</p>
+                </div>
+
+                {cargandoResumenBaja ? (
+                  <div className="flex items-center gap-2 rounded-md border border-line/70 bg-surface-2/50 p-3 text-muted">
+                    <Loader2 size={14} className="animate-spin text-brand" />
+                    <span>Verificando si el socio tiene historial en el sistema...</span>
+                  </div>
+                ) : resumenBaja && !resumenBaja.tieneHistorial ? (
+                  <div className="rounded-md border border-bad/40 bg-bad/10 p-3 text-bone leading-relaxed">
+                    <p className="font-semibold text-bad">Eliminación definitiva</p>
+                    <p className="mt-1 text-muted">
+                      Este socio <strong className="text-bone">no tiene historial</strong>{' '}
+                      (sin membresías, asistencias ni pagos). Se eliminará por completo y su DNI
+                      quedará libre de inmediato.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-md border border-warn/40 bg-warn/10 p-3 text-bone leading-relaxed">
+                    <p className="font-semibold text-warn">Archivo / Baja del padrón</p>
+                    <p className="mt-1 text-muted">
+                      Este socio ya tiene registros históricos
+                      {resumenBaja &&
+                        (() => {
+                          const partes: string[] = [];
+                          if (resumenBaja.membresias > 0) {
+                            partes.push(
+                              `${resumenBaja.membresias} membresía${resumenBaja.membresias === 1 ? '' : 's'}`
+                            );
+                          }
+                          if (resumenBaja.asistencias > 0) {
+                            partes.push(
+                              `${resumenBaja.asistencias} asistencia${resumenBaja.asistencias === 1 ? '' : 's'}`
+                            );
+                          }
+                          if (resumenBaja.ventas > 0) {
+                            partes.push(
+                              `${resumenBaja.ventas} compra${resumenBaja.ventas === 1 ? '' : 's'}`
+                            );
+                          }
+                          if (resumenBaja.movimientos > 0 && resumenBaja.membresias === 0 && resumenBaja.ventas === 0) {
+                            partes.push(
+                              `${resumenBaja.movimientos} movimiento${resumenBaja.movimientos === 1 ? '' : 's'} de caja`
+                            );
+                          }
+                          return partes.length > 0 ? ` (${partes.join(', ')})` : '';
+                        })()}
+                      . Se <strong className="text-bone">ocultará de Socios, Recepción y métricas</strong>,
+                      pero sus pagos anteriores seguirán intactos en caja y su DNI quedará libre
+                      por si regresa más adelante.
+                    </p>
+                  </div>
+                )}
+
+                {(socioBaja.saldo_pendiente > 0 ||
+                  (socioBaja.dias_restantes !== null && socioBaja.dias_restantes >= 0)) && (
+                  <div className="flex items-start gap-2 rounded-md border border-bad/35 bg-bad/10 p-3 text-xs text-bad">
+                    <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+                    <div>
+                      {socioBaja.dias_restantes !== null && socioBaja.dias_restantes >= 0 && (
+                        <p>
+                          Tiene plan vigente ({socioBaja.plan}, le quedan{' '}
+                          <strong>{socioBaja.dias_restantes} días</strong>).
+                        </p>
+                      )}
+                      {socioBaja.saldo_pendiente > 0 && (
+                        <p className="mt-0.5">
+                          Registra una deuda pendiente de{' '}
+                          <strong>{soles(socioBaja.saldo_pendiente)}</strong>.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-5 flex justify-end gap-2 border-t border-line/60 pt-4">
+                <button
+                  type="button"
+                  disabled={procesandoBaja}
+                  onClick={() => setSocioBaja(null)}
+                  className="btn btn-ghost !min-h-9 !text-xs"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={cargandoResumenBaja || procesandoBaja}
+                  onClick={() => void handleConfirmarBaja()}
+                  className="btn btn-primary !min-h-9 !bg-bad !text-white hover:!bg-bad/90 !text-xs"
+                >
+                  {procesandoBaja && <Loader2 size={14} className="animate-spin" />}
+                  {resumenBaja && !resumenBaja.tieneHistorial
+                    ? 'Confirmar eliminación'
+                    : 'Confirmar baja'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </Portal>
       )}
     </div>
   );
