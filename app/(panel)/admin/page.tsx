@@ -1,40 +1,60 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
   BarChart3,
   Calendar,
+  CheckCircle2,
+  Clock,
   Download,
   Dumbbell,
   Layers,
   Loader2,
+  MessageCircle,
   Package,
   PieChart,
   Shield,
+  ShieldAlert,
   ShoppingBag,
+  Target,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useAuth } from '@/components/AuthProvider';
-import { DonutChart, PALETA_GRAFICOS, VerticalBarChart } from '@/components/AdminCharts';
+import { DonutChart } from '@/components/AdminCharts';
 import { AdminDailyCalendar } from '@/components/AdminDailyCalendar';
 import { CatalogManager } from '@/components/CatalogManager';
 import { GymStatsSection } from '@/components/GymStatsSection';
 import { StaffManager } from '@/components/StaffManager';
 import { ToastBanner } from '@/components/ToastBanner';
+import { supabase } from '@/lib/supabase';
 import {
   listarProductos,
   movimientosParaExport,
   obtenerEstadisticasAdmin,
   resumenPeriodo,
   type ComparativaMeses,
+  type ControlCajaResumen,
+  type DesgloseCategoria,
   type DesglosePlan,
   type DesgloseProducto,
 } from '@/services/cajaService';
-import { listarPlanes } from '@/services/sociosService';
-import { formatearFechaDMY, hoyLima, soles, sumarDias } from '@/lib/formato';
+import {
+  listarPlanes,
+  obtenerAccionablesPadron,
+  type AccionablesPadron,
+} from '@/services/sociosService';
+import {
+  formatearFechaDMY,
+  formatearNombreSocio,
+  hoyLima,
+  soles,
+  sumarDias,
+} from '@/lib/formato';
 import type {
   MetodoPago,
   MovimientoExport,
@@ -59,6 +79,11 @@ export default function AdminPage() {
   const [comparativa, setComparativa] = useState<ComparativaMeses | null>(null);
   const [desglosePlanes, setDesglosePlanes] = useState<DesglosePlan[]>([]);
   const [desgloseProds, setDesgloseProds] = useState<DesgloseProducto[]>([]);
+  const [categorias, setCategorias] = useState<DesgloseCategoria[]>([]);
+  const [controlCaja, setControlCaja] = useState<ControlCajaResumen | null>(null);
+  const [accionables, setAccionables] = useState<AccionablesPadron | null>(null);
+  const [leadsNuevos, setLeadsNuevos] = useState(0);
+  const [tabAccion, setTabAccion] = useState<'deudas' | 'renovar' | 'inactivos'>('deudas');
   const [pestana, setPestana] = useState<'resumen' | 'analisis' | 'catalogo' | 'personal'>('resumen');
   const [diaSeleccionado, setDiaSeleccionado] = useState<string | null>(null);
   const [recargaCalendario, setRecargaCalendario] = useState(0);
@@ -93,6 +118,8 @@ export default function AdminPage() {
         setComparativa(stats.comparativa);
         setDesglosePlanes(stats.planes);
         setDesgloseProds(stats.productos);
+        setCategorias(stats.categorias);
+        setControlCaja(stats.controlCaja);
       } catch (e) {
         setAviso({
           tipo: 'error',
@@ -122,6 +149,31 @@ export default function AdminPage() {
         setComparativa(stats.comparativa);
         setDesglosePlanes(stats.planes);
         setDesgloseProds(stats.productos);
+        setCategorias(stats.categorias);
+        setControlCaja(stats.controlCaja);
+        void obtenerAccionablesPadron(gymId, pls)
+          .then((acc) => {
+            if (!cancelado) setAccionables(acc);
+          })
+          .catch(() => null);
+        void supabase.auth
+          .getSession()
+          .then(({ data }) => {
+            const token = data.session?.access_token;
+            if (!token) return null;
+            return fetch('/api/leads', { headers: { Authorization: `Bearer ${token}` } }).then((r) =>
+              r.json()
+            );
+          })
+          .then((d) => {
+            if (!cancelado && d && Array.isArray(d.leads)) {
+              const nuevos = (
+                d.leads as Array<{ estado?: string; contactado?: boolean }>
+              ).filter((l) => (l.estado ?? (l.contactado ? 'CONTACTADO' : 'NUEVO')) === 'NUEVO').length;
+              setLeadsNuevos(nuevos);
+            }
+          })
+          .catch(() => null);
       })
       .catch((e: unknown) => {
         if (!cancelado) {
@@ -151,8 +203,6 @@ export default function AdminPage() {
       Tarjeta: 0,
     };
 
-    const porDiaMap = new Map<string, { fecha: string; ingresos: number; egresos: number }>();
-
     for (const r of resumen) {
       const monto = Number(r.total) || 0;
       if (r.tipo === 'INGRESO') {
@@ -161,28 +211,13 @@ export default function AdminPage() {
       } else {
         egresos += monto;
       }
-
-      const dia = porDiaMap.get(r.fecha) ?? { fecha: r.fecha, ingresos: 0, egresos: 0 };
-      if (r.tipo === 'INGRESO') dia.ingresos += monto;
-      else dia.egresos += monto;
-      porDiaMap.set(r.fecha, dia);
     }
-
-    const serieDiaria = Array.from(porDiaMap.values())
-      .sort((a, b) => a.fecha.localeCompare(b.fecha))
-      .slice(-14);
-    const maxDiario = Math.max(
-      1,
-      ...serieDiaria.map((d) => Math.max(d.ingresos, d.egresos))
-    );
 
     return {
       ingresos,
       egresos,
       neto: ingresos - egresos,
       porMetodo,
-      serieDiaria,
-      maxDiario,
     };
   }, [resumen]);
 
@@ -255,6 +290,37 @@ export default function AdminPage() {
     }
   }
 
+  const totalMostrador = desgloseProds.reduce((s, p) => s + p.total, 0);
+  const unidadesMostrador = desgloseProds.reduce((s, p) => s + p.unidades, 0);
+
+  const costosMap = useMemo(() => {
+    const porId = new Map<string, number>();
+    const porNombre = new Map<string, number>();
+    for (const p of productos) {
+      const c = Number(p.costo) || 0;
+      porId.set(p.id, c);
+      porNombre.set(p.nombre.trim().toLowerCase(), c);
+    }
+    return { porId, porNombre };
+  }, [productos]);
+
+  const gananciaMostrador = useMemo(() => {
+    let costoTotal = 0;
+    for (const vp of desgloseProds) {
+      const costoUnit =
+        (vp.productoId ? costosMap.porId.get(vp.productoId) : undefined) ??
+        costosMap.porNombre.get(vp.nombre.trim().toLowerCase()) ??
+        0;
+      costoTotal += costoUnit * vp.unidades;
+    }
+    return Math.round((totalMostrador - costoTotal) * 100) / 100;
+  }, [desgloseProds, costosMap, totalMostrador]);
+
+  const stockBajoProductos = useMemo(
+    () => productos.filter((p) => p.activo && !p.es_servicio && p.stock <= 5),
+    [productos]
+  );
+
   if (perfil && perfil.rol !== 'admin') return null;
 
   const metodosDonut = [
@@ -263,24 +329,13 @@ export default function AdminPage() {
     { label: 'Tarjeta', value: kpis.porMetodo.Tarjeta, color: '#ffc21a' },
   ];
 
-  const planesDonut = desglosePlanes.slice(0, 7).map((p, idx) => ({
-    label: p.nombre,
-    value: p.total,
-    color: PALETA_GRAFICOS[idx % PALETA_GRAFICOS.length],
-    sublabel: `${p.cantidad} ${p.cantidad === 1 ? 'cobro' : 'cobros'}`,
-  }));
-  if (desglosePlanes.length > 7) {
-    const resto = desglosePlanes.slice(7);
-    planesDonut.push({
-      label: 'Otros planes',
-      value: resto.reduce((s, p) => s + p.total, 0),
-      color: '#71717a',
-      sublabel: `${resto.reduce((s, p) => s + p.cantidad, 0)} cobros`,
-    });
-  }
-
-  const totalMostrador = desgloseProds.reduce((s, p) => s + p.total, 0);
-  const unidadesMostrador = desgloseProds.reduce((s, p) => s + p.unidades, 0);
+  const totalMembresiasCat =
+    categorias.find((c) => c.categoria === 'MEMBRESIA')?.total ?? 0;
+  const totalTiendaCat =
+    categorias.find((c) => c.categoria === 'VENTA_PRODUCTO')?.total ?? 0;
+  const totalCat = Math.max(1, kpis.ingresos);
+  const pctMem = Math.round((totalMembresiasCat / totalCat) * 100);
+  const pctTienda = Math.round((totalTiendaCat / totalCat) * 100);
 
   const hoy = hoyLima();
   const presetsFecha = [
@@ -436,7 +491,7 @@ export default function AdminPage() {
 
       {pestana === 'resumen' && (
         <>
-          {/* 1. Balance del período: Flujo neto + comparativa mensual compacta */}
+          {/* 1. Balance del período: Flujo neto + comparativa justa + origen de ingresos */}
           <section aria-label="Balance del período" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="section-title text-lg">
@@ -445,10 +500,12 @@ export default function AdminPage() {
               <div className="flex items-center gap-2.5">
                 {comparativa && (
                   <div
-                    title={`${comparativa.nombreMesActual}: ${soles(comparativa.mesActualTotal)} vs ${comparativa.nombreMesAnterior}: ${soles(comparativa.mesAnteriorTotal)}`}
+                    title={`Del 1 al ${comparativa.diasComparados}: ${comparativa.nombreMesActual} (${soles(comparativa.mesActualTotal)}) vs ${comparativa.nombreMesAnterior} (${soles(comparativa.mesAnteriorTotal)})`}
                     className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1 text-xs"
                   >
-                    <span className="text-muted">Mes vs {comparativa.nombreMesAnterior}:</span>
+                    <span className="text-muted">
+                      1–{comparativa.diasComparados} vs {comparativa.nombreMesAnterior}:
+                    </span>
                     {comparativa.porcentajeVariacion >= 0 ? (
                       <span className="inline-flex items-center gap-0.5 font-mono font-bold text-ok">
                         <ArrowUpRight size={14} strokeWidth={2.5} />+{comparativa.porcentajeVariacion}%
@@ -465,7 +522,7 @@ export default function AdminPage() {
               </div>
             </div>
 
-            <div className="panel-card p-6">
+            <div className="panel-card space-y-5 p-6">
               <div className="grid items-baseline gap-6 sm:grid-cols-3">
                 {/* Protagonista: Flujo neto */}
                 <div className="rounded-md border border-brand/25 bg-gradient-to-br from-surface-2 to-ink p-4">
@@ -495,10 +552,312 @@ export default function AdminPage() {
                   </p>
                 </div>
               </div>
+
+              {/* Origen de ingresos + Ganancia real en tienda */}
+              {kpis.ingresos > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line/70 pt-4 text-xs tabular-nums">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="text-muted">
+                      Membresías:{' '}
+                      <strong className="font-mono text-bone">{soles(totalMembresiasCat)}</strong>{' '}
+                      <span className="text-[11px]">({pctMem}%)</span>
+                    </span>
+                    <span className="text-line">·</span>
+                    <span className="text-muted">
+                      Tienda / Mostrador:{' '}
+                      <strong className="font-mono text-bone">{soles(totalTiendaCat)}</strong>{' '}
+                      <span className="text-[11px]">({pctTienda}%)</span>
+                    </span>
+                  </div>
+                  {totalMostrador > 0 && (
+                    <span className="rounded bg-ok/10 px-2.5 py-1 font-medium text-ok">
+                      Ganancia est. tienda: <strong className="font-mono">{soles(gananciaMostrador)}</strong>
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           </section>
 
-          {/* 1.1 Calendario mensual interactivo con resumen por día */}
+          {/* 2. Centro de acción del dueño: Dinero por cobrar y clientes a contactar */}
+          {accionables && (
+            <section aria-label="Centro de acción" className="panel-card space-y-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-3">
+                <div>
+                  <h2 className="section-title flex items-center gap-2 text-base">
+                    <AlertTriangle size={16} className="text-brand" />
+                    Centro de acción · Dinero y retención
+                  </h2>
+                  <p className="text-xs text-muted">
+                    Contacta en 1 clic a quienes deben, están por vencer o dejaron de venir
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {stockBajoProductos.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPestana('catalogo')}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-warn/40 bg-warn/10 px-2.5 py-1 font-medium text-warn hover:bg-warn/20"
+                    >
+                      <Package size={13} />
+                      {stockBajoProductos.length} prod. con stock bajo
+                    </button>
+                  )}
+                  {leadsNuevos > 0 && (
+                    <Link
+                      href="/prospectos"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-brand/40 bg-brand/10 px-2.5 py-1 font-medium text-brand hover:bg-brand/20"
+                    >
+                      <Target size={13} />
+                      {leadsNuevos} prospecto{leadsNuevos === 1 ? '' : 's'} sin atender
+                    </Link>
+                  )}
+                </div>
+              </div>
+
+              {/* 3 selectores accionables */}
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                <button
+                  type="button"
+                  onClick={() => setTabAccion('deudas')}
+                  className={`rounded-md border p-3.5 text-left transition-colors ${
+                    tabAccion === 'deudas'
+                      ? 'border-bad bg-bad/10'
+                      : 'border-line bg-ink/40 hover:border-line/90'
+                  }`}
+                >
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-bad">
+                    Deudas por cobrar ({accionables.totalDeudores})
+                  </span>
+                  <p className="mt-1 font-mono text-xl font-bold text-bone tabular-nums">
+                    {soles(accionables.montoDeudaTotal)}
+                  </p>
+                  <span className="text-[11px] text-muted">Saldos pendientes en socios</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTabAccion('renovar')}
+                  className={`rounded-md border p-3.5 text-left transition-colors ${
+                    tabAccion === 'renovar'
+                      ? 'border-warn bg-warn/10'
+                      : 'border-line bg-ink/40 hover:border-line/90'
+                  }`}
+                >
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-warn">
+                    Por vencer / vencidos ({accionables.totalPorRenovar})
+                  </span>
+                  <p className="mt-1 font-mono text-xl font-bold text-bone tabular-nums">
+                    ≈ {soles(accionables.valorRenovacionEstimado)}
+                  </p>
+                  <span className="text-[11px] text-muted">En riesgo esta semana (-7d a +3d)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTabAccion('inactivos')}
+                  className={`rounded-md border p-3.5 text-left transition-colors ${
+                    tabAccion === 'inactivos'
+                      ? 'border-brand bg-brand/10'
+                      : 'border-line bg-ink/40 hover:border-line/90'
+                  }`}
+                >
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-brand">
+                    Sin venir 7+ días ({accionables.totalInactivos})
+                  </span>
+                  <p className="mt-1 font-mono text-xl font-bold text-bone tabular-nums">
+                    {accionables.totalInactivos} socios
+                  </p>
+                  <span className="text-[11px] text-muted">Activos en riesgo de abandono</span>
+                </button>
+              </div>
+
+              {/* Lista de contactos rápidos según pestaña */}
+              {(() => {
+                const lista =
+                  tabAccion === 'deudas'
+                    ? accionables.conDeuda
+                    : tabAccion === 'renovar'
+                    ? accionables.porRenovar
+                    : accionables.inactivos;
+
+                if (lista.length === 0) {
+                  return (
+                    <p className="rounded-md bg-ink/40 px-4 py-5 text-center text-xs text-muted">
+                      No hay socios pendientes en esta categoría.
+                    </p>
+                  );
+                }
+
+                return (
+                  <ul className="divide-y divide-line/60 rounded-md border border-line/70 bg-ink/40">
+                    {lista.map((s) => {
+                      const telLimpio = (s.telefono ?? '').replace(/\D/g, '');
+                      const msgWa =
+                        tabAccion === 'deudas'
+                          ? `Hola ${s.nombres}, te saludamos de Zentra Fitness. Te recordamos cordialmente tu saldo pendiente de ${soles(
+                              s.saldo_pendiente
+                            )} de tu membresía (${s.plan ?? 'plan'}). ¡Te esperamos!`
+                          : tabAccion === 'renovar'
+                          ? `¡Hola ${s.nombres}! Te escribimos de Zentra Fitness. Tu plan ${
+                              s.plan ?? ''
+                            } ${
+                              s.dias_restantes !== null && s.dias_restantes < 0
+                                ? `venció hace ${Math.abs(s.dias_restantes)} días`
+                                : s.dias_restantes === 0
+                                ? 'vence hoy'
+                                : `vence en ${s.dias_restantes} días`
+                            }. ¿Te ayudamos a renovarlo para que no pierdas tu ritmo?`
+                          : `¡Hola ${s.nombres}! Te extrañamos en Zentra Fitness 💪 Llevas ${
+                              s.diasSinVenir ?? 7
+                            } días sin venir y tu membresía sigue vigente. ¡Te esperamos esta semana!`;
+
+                      return (
+                        <li
+                          key={s.socio_id}
+                          className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-semibold text-bone">
+                              {formatearNombreSocio(s)}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-muted">
+                              DNI {s.dni}
+                              {s.plan && ` · ${s.plan}`}
+                              {tabAccion === 'deudas' && (
+                                <strong className="ml-1.5 text-bad tabular-nums">
+                                  · Debe {soles(s.saldo_pendiente)}
+                                </strong>
+                              )}
+                              {tabAccion === 'renovar' && s.dias_restantes !== null && (
+                                <strong className="ml-1.5 text-warn">
+                                  ·{' '}
+                                  {s.dias_restantes < 0
+                                    ? `Venció hace ${Math.abs(s.dias_restantes)}d`
+                                    : s.dias_restantes === 0
+                                    ? 'Vence hoy'
+                                    : `Quedan ${s.dias_restantes}d`}
+                                </strong>
+                              )}
+                              {tabAccion === 'inactivos' && (
+                                <span className="ml-1.5 inline-flex items-center gap-1 text-warn">
+                                  · <Clock size={10} /> {s.diasSinVenir}d sin asistir
+                                </span>
+                              )}
+                            </p>
+                          </div>
+
+                          {telLimpio ? (
+                            <a
+                              href={`https://wa.me/51${telLimpio}?text=${encodeURIComponent(msgWa)}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn btn-secondary !min-h-8 !px-2.5 text-[11px] text-ok hover:text-ok"
+                            >
+                              <MessageCircle size={13} />
+                              WhatsApp
+                            </a>
+                          ) : (
+                            <span className="text-[11px] text-muted">Sin teléfono</span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                );
+              })()}
+            </section>
+          )}
+
+          {/* 3. Control de caja: Anulaciones y descuadres en cierres */}
+          {controlCaja && (
+            <section aria-label="Control de caja" className="panel-card p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3">
+                <h2 className="section-title flex items-center gap-2 text-base">
+                  <ShieldAlert size={16} className="text-brand" />
+                  Control de caja del período
+                </h2>
+                <span className="text-xs text-muted tabular-nums">
+                  {controlCaja.anulaciones.length} anulaciones ({soles(controlCaja.totalAnulado)}) ·{' '}
+                  {controlCaja.turnosDescuadrados.length} cierres con diferencia
+                </span>
+              </div>
+
+              {controlCaja.anulaciones.length === 0 &&
+              controlCaja.turnosDescuadrados.length === 0 ? (
+                <p className="mt-3 flex items-center gap-2 rounded-md bg-ok/10 px-3.5 py-2.5 text-xs font-medium text-ok">
+                  <CheckCircle2 size={15} />
+                  Todo cuadrado en este período: sin anulaciones ni diferencias en cierres de turno.
+                </p>
+              ) : (
+                <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                  <div>
+                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      Operaciones anuladas ({controlCaja.anulaciones.length})
+                    </p>
+                    {controlCaja.anulaciones.length === 0 ? (
+                      <p className="rounded-md bg-ink/40 p-3 text-xs text-muted">
+                        Sin anulaciones en este rango.
+                      </p>
+                    ) : (
+                      <ul className="max-h-48 divide-y divide-line/60 overflow-y-auto rounded-md border border-line/70 bg-ink/40 text-xs">
+                        {controlCaja.anulaciones.slice(0, 6).map((a) => (
+                          <li key={a.id} className="flex items-start justify-between gap-2 px-3 py-2">
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-bone">
+                                {a.concepto}
+                                {a.cliente ? ` · ${a.cliente}` : ''}
+                              </p>
+                              <p className="text-[11px] text-bad">Motivo: {a.motivo}</p>
+                            </div>
+                            <span className="shrink-0 font-mono font-semibold text-muted tabular-nums">
+                              {soles(a.monto)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div>
+                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      Cierres con sobrante / faltante ({controlCaja.turnosDescuadrados.length})
+                    </p>
+                    {controlCaja.turnosDescuadrados.length === 0 ? (
+                      <p className="rounded-md bg-ink/40 p-3 text-xs text-muted">
+                        Todos los turnos cerraron exactos (S/ 0.00 de diferencia).
+                      </p>
+                    ) : (
+                      <ul className="max-h-48 divide-y divide-line/60 overflow-y-auto rounded-md border border-line/70 bg-ink/40 text-xs">
+                        {controlCaja.turnosDescuadrados.slice(0, 6).map((t) => (
+                          <li key={t.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                            <div className="min-w-0">
+                              <p className="font-medium text-bone">
+                                {formatearFechaDMY(t.fecha)} · Turno {t.turno}
+                              </p>
+                              {t.observaciones && (
+                                <p className="truncate text-[11px] text-muted">{t.observaciones}</p>
+                              )}
+                            </div>
+                            <span
+                              className={`shrink-0 font-mono font-bold tabular-nums ${
+                                t.diferencia > 0 ? 'text-warn' : 'text-bad'
+                              }`}
+                            >
+                              {t.diferencia > 0 ? `+${soles(t.diferencia)}` : soles(t.diferencia)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* 4. Calendario mensual interactivo con resumen por día */}
           {gymId && (
             <AdminDailyCalendar
               gymId={gymId}
@@ -508,56 +867,15 @@ export default function AdminPage() {
             />
           )}
 
-          {/* 1.2 Salud general del padrón */}
+          {/* 5. Salud general del padrón */}
           {gymId && <GymStatsSection gymId={gymId} seccion="salud" />}
         </>
       )}
 
       {pestana === 'analisis' && (
         <>
-          {/* 2.1 Evolución diaria (barras) + Métodos de pago (pastel) */}
+          {/* 2.1 Métodos de pago (pastel simple 3 categorías) + Top planes (barras horizontales claras) */}
           <div className="grid gap-6 lg:grid-cols-2">
-            <section aria-label="Evolución diaria" className="panel-card p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3">
-                <div className="flex items-center gap-2">
-                  <BarChart3 size={16} className="text-brand" strokeWidth={1.75} />
-                  <h3 className="section-title text-base">Evolución diaria</h3>
-                </div>
-                <div className="flex items-center gap-3 text-xs text-muted">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-brand" /> Ingresos
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-bad/80" /> Egresos
-                  </span>
-                </div>
-              </div>
-
-              {kpis.serieDiaria.length === 0 ? (
-                <p className="py-10 text-center text-xs text-muted">
-                  No hay movimientos diarios en este rango.
-                </p>
-              ) : (
-                <div className="mt-3">
-                  <VerticalBarChart
-                    items={kpis.serieDiaria.map((d) => ({
-                      key: d.fecha,
-                      label: `${d.fecha.slice(8, 10)}/${d.fecha.slice(5, 7)}`,
-                      value: d.ingresos,
-                      secondaryValue: d.egresos,
-                      tooltip: `${formatearFechaDMY(d.fecha)} · Ingresos: ${soles(d.ingresos)} · Egresos: ${soles(d.egresos)}`,
-                      highlight: d.fecha === diaSeleccionado,
-                    }))}
-                    formatShort={(v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`)}
-                    onBarClick={(fecha) => {
-                      setPestana('resumen');
-                      setDiaSeleccionado(fecha);
-                    }}
-                  />
-                </div>
-              )}
-            </section>
-
             <section aria-label="Métodos de pago" className="panel-card space-y-4 p-5">
               <div className="flex items-center justify-between border-b border-line/70 pb-3">
                 <h3 className="section-title flex items-center gap-2 text-base">
@@ -574,71 +892,49 @@ export default function AdminPage() {
                 emptyText="No hay cobros registrados en este rango."
               />
             </section>
-          </div>
 
-          {/* 2.2 Desglose de ingresos por Plan (pastel) y por Producto de mostrador */}
-          <div className="grid gap-6 lg:grid-cols-2">
-            {/* Desglose por Plan en gráfico de pastel */}
+            {/* Ranking claro de planes en barras horizontales */}
             <section aria-label="Ingresos por Plan" className="panel-card space-y-4 p-5">
               <div className="flex items-center justify-between border-b border-line/70 pb-3">
                 <h3 className="section-title flex items-center gap-2 text-base">
                   <Dumbbell size={16} className="text-brand" />
                   Ingresos por plan
                 </h3>
-                <span className="text-xs text-muted">Participación en período</span>
-              </div>
-
-              <DonutChart
-                items={planesDonut}
-                centerLabel="Membresías"
-                centerValue={soles(desglosePlanes.reduce((s, p) => s + p.total, 0))}
-                formatValue={soles}
-                emptyText="No hay cobros de membresías en este rango de fechas."
-              />
-            </section>
-
-            {/* Desglose por Producto de mostrador */}
-            <section aria-label="Ventas en mostrador" className="panel-card space-y-4 p-5">
-              <div className="flex items-center justify-between border-b border-line/70 pb-3">
-                <h3 className="section-title flex items-center gap-2 text-base">
-                  <ShoppingBag size={16} className="text-brand" />
-                  Ventas en mostrador
-                </h3>
-                <span className="font-mono text-xs font-semibold text-ok tabular-nums">
-                  {soles(totalMostrador)} · {unidadesMostrador} un.
+                <span className="font-mono text-xs font-semibold text-brand tabular-nums">
+                  {soles(desglosePlanes.reduce((s, p) => s + p.total, 0))}
                 </span>
               </div>
 
-              {desgloseProds.length === 0 ? (
+              {desglosePlanes.length === 0 ? (
                 <p className="py-6 text-center text-xs text-muted">
-                  No hay ventas registradas en mostrador en este rango.
+                  No hay cobros de membresías en este rango de fechas.
                 </p>
               ) : (
                 (() => {
-                  const maxTotal = Math.max(...desgloseProds.map((p) => p.total), 1);
+                  const maxTotal = Math.max(...desglosePlanes.map((p) => p.total), 1);
                   return (
                     <ul className="space-y-3 text-xs">
-                      {desgloseProds.map((prod, idx) => {
-                        const pct = Math.round((prod.total / maxTotal) * 100);
+                      {desglosePlanes.map((plan, idx) => {
+                        const pct = Math.round((plan.total / maxTotal) * 100);
                         return (
-                          <li key={prod.nombre} className="space-y-1">
-                            <div className="flex items-center justify-between">
-                              <span className="font-semibold text-bone">
+                          <li key={plan.nombre} className="space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate font-semibold text-bone">
                                 <span className="mr-1.5 font-mono text-[10px] text-brand">
                                   #{idx + 1}
                                 </span>
-                                {prod.nombre}
+                                {plan.nombre}
                               </span>
-                              <span className="font-mono font-bold tabular-nums text-bone">
-                                {soles(prod.total)}{' '}
+                              <span className="shrink-0 font-mono font-bold tabular-nums text-bone">
+                                {soles(plan.total)}{' '}
                                 <span className="font-sans text-[11px] font-normal text-muted">
-                                  ({prod.unidades} un.)
+                                  ({plan.cantidad} {plan.cantidad === 1 ? 'cobro' : 'cobros'})
                                 </span>
                               </span>
                             </div>
                             <div className="h-2 w-full overflow-hidden rounded-full bg-surface-2">
                               <div
-                                className="bar-fill h-full rounded-full bg-ok"
+                                className="bar-fill h-full rounded-full bg-brand"
                                 style={{ width: `${pct}%` }}
                               />
                             </div>
@@ -651,6 +947,67 @@ export default function AdminPage() {
               )}
             </section>
           </div>
+
+          {/* 2.2 Ventas en mostrador (con ganancia estimada) */}
+          <section aria-label="Ventas en mostrador" className="panel-card space-y-4 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3">
+              <h3 className="section-title flex items-center gap-2 text-base">
+                <ShoppingBag size={16} className="text-brand" />
+                Ventas en mostrador
+              </h3>
+              <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums">
+                <span className="font-mono font-semibold text-bone">
+                  Venta: {soles(totalMostrador)} ({unidadesMostrador} un.)
+                </span>
+                {totalMostrador > 0 && (
+                  <span className="rounded bg-ok/10 px-2 py-0.5 font-mono font-semibold text-ok">
+                    Ganancia est.: {soles(gananciaMostrador)}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {desgloseProds.length === 0 ? (
+              <p className="py-6 text-center text-xs text-muted">
+                No hay ventas registradas en mostrador en este rango.
+              </p>
+            ) : (
+              (() => {
+                const maxTotal = Math.max(...desgloseProds.map((p) => p.total), 1);
+                return (
+                  <ul className="grid gap-3 text-xs sm:grid-cols-2">
+                    {desgloseProds.map((prod, idx) => {
+                      const pct = Math.round((prod.total / maxTotal) * 100);
+                      return (
+                        <li key={prod.nombre} className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate font-semibold text-bone">
+                              <span className="mr-1.5 font-mono text-[10px] text-brand">
+                                #{idx + 1}
+                              </span>
+                              {prod.nombre}
+                            </span>
+                            <span className="shrink-0 font-mono font-bold tabular-nums text-bone">
+                              {soles(prod.total)}{' '}
+                              <span className="font-sans text-[11px] font-normal text-muted">
+                                ({prod.unidades} un.)
+                              </span>
+                            </span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-surface-2">
+                            <div
+                              className="bar-fill h-full rounded-full bg-ok"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                );
+              })()
+            )}
+          </section>
 
           {/* 2.3 Asistencias por día y franjas horarias */}
           {gymId && <GymStatsSection gymId={gymId} seccion="asistencias" />}

@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { hoyLima, sumarDias } from '@/lib/formato';
 import type {
   Socio,
   SocioEstado,
@@ -103,7 +104,124 @@ export interface ResumenPadronSocios {
   deudaTotal: number;
 }
 
-/** Resumen global del padrón de socios para los indicadores gráficos de la vista Socios. */
+export interface SocioAccionable {
+  socio_id: string;
+  dni: string;
+  nombres: string;
+  apellidos: string;
+  telefono: string | null;
+  plan: string | null;
+  fecha_inicio: string | null;
+  fecha_fin: string | null;
+  dias_restantes: number | null;
+  saldo_pendiente: number;
+  diasSinVenir?: number;
+  valorPlan?: number;
+}
+
+export interface AccionablesPadron {
+  conDeuda: SocioAccionable[];
+  totalDeudores: number;
+  montoDeudaTotal: number;
+  porRenovar: SocioAccionable[];
+  totalPorRenovar: number;
+  valorRenovacionEstimado: number;
+  inactivos: SocioAccionable[];
+  totalInactivos: number;
+}
+
+/** Calcula las 3 listas accionables clave para el dueño: deudores, renovaciones urgentes e inactivos 7+ días. */
+export async function obtenerAccionablesPadron(
+  gymId: string,
+  planesCatalogo: Plan[] = []
+): Promise<AccionablesPadron> {
+  const hoy = hoyLima();
+  const hace30 = sumarDias(hoy, -30);
+
+  const [estRes, asisRes] = await Promise.all([
+    supabase
+      .from('v_socio_estado')
+      .select(
+        'socio_id, dni, nombres, apellidos, telefono, plan, fecha_inicio, fecha_fin, dias_restantes, saldo_pendiente, semaforo'
+      )
+      .eq('gym_id', gymId),
+    supabase
+      .from('asistencias')
+      .select('socio_id, fecha')
+      .eq('gym_id', gymId)
+      .gte('fecha', hace30)
+      .order('fecha', { ascending: false })
+      .limit(3000),
+  ]);
+
+  if (estRes.error) throw new Error(estRes.error.message);
+
+  const precioPorPlan = new Map<string, number>();
+  for (const p of planesCatalogo) {
+    precioPorPlan.set(p.nombre.trim().toLowerCase(), Number(p.precio) || 0);
+  }
+
+  const ultimaAsistenciaPorSocio = new Map<string, string>();
+  for (const a of asisRes.data ?? []) {
+    const sid = String(a.socio_id ?? '');
+    const fecha = String(a.fecha ?? '').slice(0, 10);
+    if (sid && fecha && !ultimaAsistenciaPorSocio.has(sid)) {
+      ultimaAsistenciaPorSocio.set(sid, fecha);
+    }
+  }
+
+  const filas = (estRes.data ?? []) as Array<SocioAccionable & { semaforo: 'VERDE' | 'AMBAR' | 'ROJO' }>;
+
+  const deudoresTodos: SocioAccionable[] = [];
+  let montoDeudaTotal = 0;
+
+  const porRenovarTodos: SocioAccionable[] = [];
+  let valorRenovacionEstimado = 0;
+
+  const inactivosTodos: SocioAccionable[] = [];
+  const hoyMs = new Date(`${hoy}T00:00:00Z`).getTime();
+
+  for (const s of filas) {
+    const saldo = Number(s.saldo_pendiente) || 0;
+    const valorPlan = s.plan ? precioPorPlan.get(s.plan.trim().toLowerCase()) ?? 80 : 80;
+
+    if (saldo > 0) {
+      montoDeudaTotal += saldo;
+      deudoresTodos.push({ ...s, saldo_pendiente: saldo });
+    }
+
+    if (s.dias_restantes !== null && s.dias_restantes >= -7 && s.dias_restantes <= 3) {
+      valorRenovacionEstimado += valorPlan;
+      porRenovarTodos.push({ ...s, saldo_pendiente: saldo, valorPlan });
+    }
+
+    if (s.semaforo !== 'ROJO' && s.dias_restantes !== null && s.dias_restantes >= 4) {
+      const refFecha = ultimaAsistenciaPorSocio.get(s.socio_id) ?? s.fecha_inicio;
+      if (refFecha) {
+        const refMs = new Date(`${refFecha.slice(0, 10)}T00:00:00Z`).getTime();
+        const diasSinVenir = Math.max(0, Math.floor((hoyMs - refMs) / (1000 * 60 * 60 * 24)));
+        if (diasSinVenir >= 7) {
+          inactivosTodos.push({ ...s, saldo_pendiente: saldo, diasSinVenir });
+        }
+      }
+    }
+  }
+
+  deudoresTodos.sort((a, b) => b.saldo_pendiente - a.saldo_pendiente);
+  porRenovarTodos.sort((a, b) => (a.dias_restantes ?? 0) - (b.dias_restantes ?? 0));
+  inactivosTodos.sort((a, b) => (b.diasSinVenir ?? 0) - (a.diasSinVenir ?? 0));
+
+  return {
+    conDeuda: deudoresTodos.slice(0, 8),
+    totalDeudores: deudoresTodos.length,
+    montoDeudaTotal: Math.round(montoDeudaTotal * 100) / 100,
+    porRenovar: porRenovarTodos.slice(0, 8),
+    totalPorRenovar: porRenovarTodos.length,
+    valorRenovacionEstimado: Math.round(valorRenovacionEstimado * 100) / 100,
+    inactivos: inactivosTodos.slice(0, 8),
+    totalInactivos: inactivosTodos.length,
+  };
+}
 export async function obtenerResumenPadron(gymId: string): Promise<ResumenPadronSocios> {
   const { data, error } = await supabase
     .from('v_socio_estado')

@@ -311,9 +311,35 @@ export interface DesglosePlan {
 }
 
 export interface DesgloseProducto {
+  productoId?: string | null;
   nombre: string;
   total: number;
   unidades: number;
+}
+
+export interface AnulacionResumen {
+  id: string;
+  tipo: 'INGRESO' | 'EGRESO';
+  concepto: string;
+  monto: number;
+  metodo: MetodoPago;
+  motivo: string;
+  fechaHora: string;
+  cliente: string | null;
+}
+
+export interface TurnoDescuadreResumen {
+  id: string;
+  fecha: string;
+  turno: TurnoNombre;
+  diferencia: number;
+  observaciones: string | null;
+}
+
+export interface ControlCajaResumen {
+  anulaciones: AnulacionResumen[];
+  totalAnulado: number;
+  turnosDescuadrados: TurnoDescuadreResumen[];
 }
 
 export interface DesgloseCategoria {
@@ -337,6 +363,7 @@ export interface ComparativaMeses {
   porcentajeVariacion: number;
   nombreMesActual: string;
   nombreMesAnterior: string;
+  diasComparados: number;
 }
 
 export interface ResumenDiaCalendario {
@@ -385,6 +412,7 @@ export async function obtenerEstadisticasAdmin(
   productos: DesgloseProducto[];
   categorias: DesgloseCategoria[];
   porDiaSemana: IngresoDiaSemana[];
+  controlCaja: ControlCajaResumen;
 }> {
   const [anioStr, mesStr, diaStr] = hoyLima().split('-');
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -399,28 +427,50 @@ export async function obtenerEstadisticasAdmin(
   const mAnt = m === 0 ? 11 : m - 1;
   const inicioMesAnt = `${yAnt}-${pad(mAnt + 1)}-01`;
   const ultimoDiaAnt = new Date(Date.UTC(yAnt, mAnt + 1, 0)).getUTCDate();
-  const finMesAnt = `${yAnt}-${pad(mAnt + 1)}-${pad(ultimoDiaAnt)}`;
+  // Comparación justa a mismos días transcurridos (ej. 1..15 vs 1..15 del mes previo)
+  const diaFinAnt = Math.min(diaHoy, ultimoDiaAnt);
+  const finMesAnt = `${yAnt}-${pad(mAnt + 1)}-${pad(diaFinAnt)}`;
 
-  const [resAct, resAnt, { data: movsIngresos }, { data: ventasProd }] = await Promise.all([
-    resumenPeriodo(inicioMesAct, finMesAct).catch(() => []),
-    resumenPeriodo(inicioMesAnt, finMesAnt).catch(() => []),
-    supabase
-      .from('movimientos_caja')
-      .select('categoria, concepto, monto, fecha_hora')
-      .eq('gym_id', gymId)
-      .eq('tipo', 'INGRESO')
-      .eq('estado', 'ACTIVO')
-      .gte('fecha_hora', `${desde}T00:00:00-05:00`)
-      .lte('fecha_hora', `${hasta}T23:59:59.999-05:00`)
-      .limit(5000),
-    supabase
-      .from('ventas_productos')
-      .select('descripcion, cantidad, total')
-      .eq('gym_id', gymId)
-      .eq('estado', 'ACTIVO')
-      .gte('created_at', `${desde}T00:00:00-05:00`)
-      .lte('created_at', `${hasta}T23:59:59.999-05:00`),
-  ]);
+  const [resAct, resAnt, { data: movsIngresos }, { data: ventasProd }, anulRes, turnosDiffRes] =
+    await Promise.all([
+      resumenPeriodo(inicioMesAct, finMesAct).catch(() => []),
+      resumenPeriodo(inicioMesAnt, finMesAnt).catch(() => []),
+      supabase
+        .from('movimientos_caja')
+        .select('categoria, concepto, monto, fecha_hora')
+        .eq('gym_id', gymId)
+        .eq('tipo', 'INGRESO')
+        .eq('estado', 'ACTIVO')
+        .gte('fecha_hora', `${desde}T00:00:00-05:00`)
+        .lte('fecha_hora', `${hasta}T23:59:59.999-05:00`)
+        .limit(5000),
+      supabase
+        .from('ventas_productos')
+        .select('producto_id, descripcion, cantidad, total')
+        .eq('gym_id', gymId)
+        .eq('estado', 'ACTIVO')
+        .gte('created_at', `${desde}T00:00:00-05:00`)
+        .lte('created_at', `${hasta}T23:59:59.999-05:00`),
+      supabase
+        .from('movimientos_caja')
+        .select('id, tipo, concepto, monto, metodo, motivo_anulacion, fecha_hora, cliente_nombre')
+        .eq('gym_id', gymId)
+        .eq('estado', 'ANULADO')
+        .gte('fecha_hora', `${desde}T00:00:00-05:00`)
+        .lte('fecha_hora', `${hasta}T23:59:59.999-05:00`)
+        .order('fecha_hora', { ascending: false })
+        .limit(20),
+      supabase
+        .from('turnos_caja')
+        .select('id, fecha, turno, diferencia, observaciones')
+        .eq('gym_id', gymId)
+        .eq('estado', 'CERRADO')
+        .gte('fecha', desde)
+        .lte('fecha', hasta)
+        .neq('diferencia', 0)
+        .order('fecha', { ascending: false })
+        .limit(20),
+    ]);
 
   const totAct = resAct.reduce(
     (acc, r) => (r.tipo === 'INGRESO' ? acc + Number(r.total || 0) : acc),
@@ -455,6 +505,7 @@ export async function obtenerEstadisticasAdmin(
     porcentajeVariacion: pct,
     nombreMesActual: mesesNombres[m],
     nombreMesAnterior: mesesNombres[mAnt],
+    diasComparados: diaHoy,
   };
 
   const mapaPlanes = new Map<string, { total: number; cantidad: number }>();
@@ -507,17 +558,52 @@ export async function obtenerEstadisticasAdmin(
     { categoria: 'OTRO', etiqueta: 'Otros ingresos', ...categoriasMap.OTRO },
   ];
 
-  const mapaProds = new Map<string, { total: number; unidades: number }>();
+  const mapaProds = new Map<
+    string,
+    { productoId: string | null; total: number; unidades: number }
+  >();
   for (const v of ventasProd ?? []) {
-    const actual = mapaProds.get(v.descripcion) ?? { total: 0, unidades: 0 };
+    const prodId = (v as { producto_id?: string | null }).producto_id ?? null;
+    const actual = mapaProds.get(v.descripcion) ?? {
+      productoId: prodId,
+      total: 0,
+      unidades: 0,
+    };
     mapaProds.set(v.descripcion, {
+      productoId: actual.productoId ?? prodId,
       total: actual.total + (Number(v.total) || 0),
       unidades: actual.unidades + (v.cantidad || 0),
     });
   }
   const prodsDesglose: DesgloseProducto[] = Array.from(mapaProds.entries())
-    .map(([nombre, d]) => ({ nombre, total: d.total, unidades: d.unidades }))
+    .map(([nombre, d]) => ({
+      productoId: d.productoId,
+      nombre,
+      total: d.total,
+      unidades: d.unidades,
+    }))
     .sort((a, b) => b.total - a.total);
+
+  const anulaciones: AnulacionResumen[] = (anulRes.data ?? []).map((a) => ({
+    id: String(a.id),
+    tipo: a.tipo === 'EGRESO' ? 'EGRESO' : 'INGRESO',
+    concepto: String(a.concepto ?? ''),
+    monto: Number(a.monto) || 0,
+    metodo: a.metodo as MetodoPago,
+    motivo: String(a.motivo_anulacion ?? 'Sin motivo'),
+    fechaHora: String(a.fecha_hora ?? ''),
+    cliente: (a.cliente_nombre as string | null) ?? null,
+  }));
+
+  const totalAnulado = Math.round(anulaciones.reduce((s, a) => s + a.monto, 0) * 100) / 100;
+
+  const turnosDescuadrados: TurnoDescuadreResumen[] = (turnosDiffRes.data ?? []).map((t) => ({
+    id: String(t.id),
+    fecha: String(t.fecha ?? ''),
+    turno: (t.turno === 'Mañana' ? 'Mañana' : 'Tarde') as TurnoNombre,
+    diferencia: Number(t.diferencia) || 0,
+    observaciones: (t.observaciones as string | null) ?? null,
+  }));
 
   return {
     comparativa,
@@ -525,6 +611,11 @@ export async function obtenerEstadisticasAdmin(
     productos: prodsDesglose,
     categorias: categoriasDesglose,
     porDiaSemana: semanaMap,
+    controlCaja: {
+      anulaciones,
+      totalAnulado,
+      turnosDescuadrados,
+    },
   };
 }
 export async function resumenPeriodo(desde: string, hasta: string): Promise<ResumenPeriodoFila[]> {

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { CalendarDays, Clock, Users } from 'lucide-react';
 import { DonutChart, VerticalBarChart } from '@/components/AdminCharts';
 import { supabase } from '@/lib/supabase';
-import { formatearFechaDMY, hoyLima, soles, sumarDias } from '@/lib/formato';
+import { hoyLima, soles, sumarDias } from '@/lib/formato';
 
 interface FranjaPico {
   etiqueta: string;
@@ -55,7 +55,6 @@ interface Props {
 
 export function GymStatsSection({ gymId, seccion = 'ambos' }: Props) {
   const [stats, setStats] = useState<StatsData | null>(null);
-  const [vistaAsis, setVistaAsis] = useState<'14d' | 'semana'>('14d');
 
   useEffect(() => {
     let cancelado = false;
@@ -193,14 +192,10 @@ export function GymStatsSection({ gymId, seccion = 'ambos' }: Props) {
   ];
 
   const total14d = stats.asistencias14d.reduce((s, d) => s + d.cantidad, 0);
-  const promedio14d = (total14d / 14).toFixed(1);
-  const max14d = Math.max(0, ...stats.asistencias14d.map((d) => d.cantidad));
-  const pico14d =
-    max14d > 0 ? stats.asistencias14d.find((d) => d.cantidad === max14d) ?? null : null;
-
   const maxSemana = Math.max(0, ...stats.asistenciasSemana.map((d) => d.cantidad));
   const picoSemana =
     maxSemana > 0 ? stats.asistenciasSemana.find((d) => d.cantidad === maxSemana) ?? null : null;
+  void total14d;
 
   const maxFranja = Math.max(1, ...stats.franjasPico.map((f) => f.cantidad));
   const totalFranjas = Math.max(
@@ -265,7 +260,7 @@ export function GymStatsSection({ gymId, seccion = 'ambos' }: Props) {
         </article>
         )}
 
-        {/* Columna derecha: Asistencias por Día (14d + día semana + horas pico) */}
+        {/* Columna derecha: Asistencias por día de semana + horas pico (30 días) */}
         {mostrarAsis && (
         <article className={`panel-card flex flex-col justify-between space-y-4 p-5 ${seccion === 'ambos' ? 'lg:col-span-7' : ''}`}>
           <div>
@@ -273,98 +268,48 @@ export function GymStatsSection({ gymId, seccion = 'ambos' }: Props) {
               <div>
                 <h3 className="section-title flex items-center gap-2 text-base">
                   <CalendarDays size={16} strokeWidth={1.75} className="text-brand" />
-                  Asistencias por día
+                  Asistencias por día de semana
                 </h3>
-                <p className="mt-0.5 text-[11px] text-muted">Ventana fija (14 días / 30 días)</p>
+                <p className="mt-0.5 text-[11px] text-muted">Últimos 30 días</p>
               </div>
-
-              <div className="flex items-center gap-1 rounded-md border border-line bg-surface p-0.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setVistaAsis('14d')}
-                  aria-pressed={vistaAsis === '14d'}
-                  className={`rounded px-2.5 py-1 font-medium transition-colors ${
-                    vistaAsis === '14d'
-                      ? 'bg-brand text-ink font-semibold'
-                      : 'text-muted hover:text-bone'
-                  }`}
-                >
-                  Últimos 14 días
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVistaAsis('semana')}
-                  aria-pressed={vistaAsis === 'semana'}
-                  className={`rounded px-2.5 py-1 font-medium transition-colors ${
-                    vistaAsis === 'semana'
-                      ? 'bg-brand text-ink font-semibold'
-                      : 'text-muted hover:text-bone'
-                  }`}
-                >
-                  Por día de semana
-                </button>
-              </div>
+              {(() => {
+                const diasOrdenados = [...stats.asistenciasSemana].sort(
+                  (a, b) => a.promedio - b.promedio
+                );
+                const masFlojo = diasOrdenados.find((d) => d.dia !== 'Dom') ?? diasOrdenados[0];
+                const promDiario = (stats.total30d / 30).toFixed(1);
+                return (
+                  <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+                    <span className="rounded bg-surface-2 px-2.5 py-1 text-muted">
+                      Prom: <strong className="font-mono text-bone">{promDiario}/día</strong>
+                    </span>
+                    {picoSemana && (
+                      <span className="rounded bg-brand/15 px-2.5 py-1 font-medium text-brand">
+                        Pico: {picoSemana.dia} ({picoSemana.promedio}/día)
+                      </span>
+                    )}
+                    {masFlojo && stats.total30d > 0 && (
+                      <span className="rounded bg-surface-2 px-2.5 py-1 text-muted">
+                        Más flojo: <strong className="text-bone">{masFlojo.dia}</strong> ({masFlojo.promedio}/día)
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
-            {/* Resumen rápido de asistencias */}
-            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs tabular-nums">
-              {vistaAsis === '14d' ? (
-                <>
-                  <span className="rounded bg-surface-2 px-2.5 py-1 text-muted">
-                    Total 14d: <strong className="font-mono text-bone">{total14d}</strong>
-                  </span>
-                  <span className="rounded bg-surface-2 px-2.5 py-1 text-muted">
-                    Promedio: <strong className="font-mono text-bone">{promedio14d}/día</strong>
-                  </span>
-                  {pico14d && (
-                    <span className="rounded bg-brand/15 px-2.5 py-1 font-medium text-brand">
-                      Pico: {pico14d.diaCorto} {pico14d.etiqueta} ({pico14d.cantidad})
-                    </span>
-                  )}
-                </>
-              ) : (
-                <>
-                  <span className="rounded bg-surface-2 px-2.5 py-1 text-muted">
-                    Últimos 30 días: <strong className="font-mono text-bone">{stats.total30d}</strong>
-                  </span>
-                  {picoSemana && (
-                    <span className="rounded bg-brand/15 px-2.5 py-1 font-medium text-brand">
-                      Día más concurrido: {picoSemana.dia} ({picoSemana.cantidad} total ·{' '}
-                      {picoSemana.promedio}/día)
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
-
-            <div className="mt-2">
-              {vistaAsis === '14d' ? (
-                <VerticalBarChart
-                  items={stats.asistencias14d.map((d) => ({
-                    key: d.fecha,
-                    label: d.etiqueta,
-                    value: d.cantidad,
-                    highlight: d.cantidad > 0 && d.cantidad === max14d,
-                    tooltip: `${d.diaCorto} ${formatearFechaDMY(d.fecha)}: ${d.cantidad} ${
-                      d.cantidad === 1 ? 'asistencia' : 'asistencias'
-                    }`,
-                  }))}
-                  primaryColorClass="bg-gradient-to-t from-sky-500/60 to-sky-400"
-                  heightClass="h-40"
-                />
-              ) : (
-                <VerticalBarChart
-                  items={stats.asistenciasSemana.map((d) => ({
-                    key: d.dia,
-                    label: d.dia,
-                    value: d.cantidad,
-                    highlight: d.cantidad > 0 && d.cantidad === maxSemana,
-                    tooltip: `${d.dia}: ${d.cantidad} asistencias (promedio ${d.promedio} por ${d.dia})`,
-                  }))}
-                  primaryColorClass="bg-gradient-to-t from-sky-500/60 to-sky-400"
-                  heightClass="h-40"
-                />
-              )}
+            <div className="mt-3">
+              <VerticalBarChart
+                items={stats.asistenciasSemana.map((d) => ({
+                  key: d.dia,
+                  label: d.dia,
+                  value: d.cantidad,
+                  highlight: d.cantidad > 0 && d.cantidad === maxSemana,
+                  tooltip: `${d.dia}: ${d.cantidad} asistencias (promedio ${d.promedio} por ${d.dia})`,
+                }))}
+                primaryColorClass="bg-gradient-to-t from-sky-500/60 to-sky-400"
+                heightClass="h-40"
+              />
             </div>
           </div>
 
