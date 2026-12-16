@@ -10,9 +10,11 @@ import {
   BarChart3,
   Calendar,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Download,
   Dumbbell,
+  ExternalLink,
   Layers,
   Loader2,
   MessageCircle,
@@ -22,6 +24,7 @@ import {
   ShieldAlert,
   ShoppingBag,
   Target,
+  X,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useAuth } from '@/components/AuthProvider';
@@ -29,6 +32,7 @@ import { DonutChart } from '@/components/AdminCharts';
 import { AdminDailyCalendar } from '@/components/AdminDailyCalendar';
 import { CatalogManager } from '@/components/CatalogManager';
 import { GymStatsSection } from '@/components/GymStatsSection';
+import { Portal } from '@/components/Portal';
 import { StaffManager } from '@/components/StaffManager';
 import { ToastBanner } from '@/components/ToastBanner';
 import { supabase } from '@/lib/supabase';
@@ -84,10 +88,22 @@ export default function AdminPage() {
   const [accionables, setAccionables] = useState<AccionablesPadron | null>(null);
   const [leadsNuevos, setLeadsNuevos] = useState(0);
   const [tabAccion, setTabAccion] = useState<'deudas' | 'renovar' | 'inactivos'>('deudas');
+  const [modalAccionAbierto, setModalAccionAbierto] = useState(false);
+  const [soloConTelefono, setSoloConTelefono] = useState(false);
+  const [verDetalleControl, setVerDetalleControl] = useState(false);
   const [pestana, setPestana] = useState<'resumen' | 'analisis' | 'catalogo' | 'personal'>('resumen');
   const [diaSeleccionado, setDiaSeleccionado] = useState<string | null>(null);
   const [recargaCalendario, setRecargaCalendario] = useState(0);
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
+
+  useEffect(() => {
+    if (!modalAccionAbierto) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalAccionAbierto(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [modalAccionAbierto]);
 
   useEffect(() => {
     if (!loading && perfil && perfil.rol !== 'admin') {
@@ -196,6 +212,7 @@ export default function AdminPage() {
   const kpis = useMemo(() => {
     let ingresos = 0;
     let egresos = 0;
+    let cobrosCount = 0;
     const porMetodo: Record<MetodoPago, number> = {
       Efectivo: 0,
       Yape: 0,
@@ -205,18 +222,26 @@ export default function AdminPage() {
 
     for (const r of resumen) {
       const monto = Number(r.total) || 0;
+      const cant = Number(r.cantidad) || 0;
       if (r.tipo === 'INGRESO') {
         ingresos += monto;
+        cobrosCount += cant;
         porMetodo[r.metodo] = (porMetodo[r.metodo] ?? 0) + monto;
       } else {
         egresos += monto;
       }
     }
 
+    const ticketPromedio = cobrosCount > 0 ? Math.round((ingresos / cobrosCount) * 100) / 100 : 0;
+    const margenNetoPct = ingresos > 0 ? Math.round(((ingresos - egresos) / ingresos) * 100) : 0;
+
     return {
       ingresos,
       egresos,
       neto: ingresos - egresos,
+      cobrosCount,
+      ticketPromedio,
+      margenNetoPct,
       porMetodo,
     };
   }, [resumen]);
@@ -491,7 +516,7 @@ export default function AdminPage() {
 
       {pestana === 'resumen' && (
         <>
-          {/* 1. Balance del período: Flujo neto + comparativa justa + origen de ingresos */}
+          {/* 1. Balance del período: KPIs clave + barra visual Membresías vs Tienda */}
           <section aria-label="Balance del período" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="section-title text-lg">
@@ -522,342 +547,96 @@ export default function AdminPage() {
               </div>
             </div>
 
-            <div className="panel-card space-y-5 p-6">
-              <div className="grid items-baseline gap-6 sm:grid-cols-3">
-                {/* Protagonista: Flujo neto */}
+            <div className="panel-card space-y-5 p-5 sm:p-6">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-md border border-brand/25 bg-gradient-to-br from-surface-2 to-ink p-4">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                    Flujo neto en caja
-                  </p>
-                  <p className="mt-1 font-mono text-3xl font-bold text-brand tabular-nums sm:text-4xl">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      Flujo neto en caja
+                    </p>
+                    {kpis.ingresos > 0 && (
+                      <span className="rounded bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand">
+                        {kpis.margenNetoPct}% margen
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1.5 font-mono text-2xl font-bold text-brand tabular-nums sm:text-3xl">
                     {soles(kpis.neto)}
                   </p>
                 </div>
 
-                {/* Secundarios: Ingresos y Egresos */}
                 <div className="rounded-md border border-line/70 bg-ink/40 p-4">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                     Ingresos brutos
                   </p>
-                  <p className="mt-1 font-mono text-2xl font-bold text-ok tabular-nums sm:text-3xl">
+                  <p className="mt-1.5 font-mono text-2xl font-bold text-ok tabular-nums sm:text-3xl">
                     {soles(kpis.ingresos)}
                   </p>
+                  <p className="mt-1 text-[11px] text-muted tabular-nums">
+                    {kpis.cobrosCount} {kpis.cobrosCount === 1 ? 'cobro' : 'cobros'} activos
+                  </p>
                 </div>
+
                 <div className="rounded-md border border-line/70 bg-ink/40 p-4">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                     Egresos y retiros
                   </p>
-                  <p className="mt-1 font-mono text-2xl font-bold text-bad tabular-nums sm:text-3xl">
+                  <p className="mt-1.5 font-mono text-2xl font-bold text-bad tabular-nums sm:text-3xl">
                     {soles(kpis.egresos)}
                   </p>
+                  <p className="mt-1 text-[11px] text-muted">Gastos y salidas de caja</p>
+                </div>
+
+                <div className="rounded-md border border-line/70 bg-ink/40 p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    Ticket promedio
+                  </p>
+                  <p className="mt-1.5 font-mono text-2xl font-bold text-bone tabular-nums sm:text-3xl">
+                    {soles(kpis.ticketPromedio)}
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted">Ingreso promedio por cobro</p>
                 </div>
               </div>
 
-              {/* Origen de ingresos + Ganancia real en tienda */}
+              {/* Barra visual Membresías vs Tienda + Ganancia en tienda */}
               {kpis.ingresos > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line/70 pt-4 text-xs tabular-nums">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-muted">
-                      Membresías:{' '}
-                      <strong className="font-mono text-bone">{soles(totalMembresiasCat)}</strong>{' '}
-                      <span className="text-[11px]">({pctMem}%)</span>
-                    </span>
-                    <span className="text-line">·</span>
-                    <span className="text-muted">
-                      Tienda / Mostrador:{' '}
-                      <strong className="font-mono text-bone">{soles(totalTiendaCat)}</strong>{' '}
-                      <span className="text-[11px]">({pctTienda}%)</span>
-                    </span>
+                <div className="space-y-2 border-t border-line/70 pt-4 text-xs tabular-nums">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-4">
+                      <span className="inline-flex items-center gap-1.5 text-muted">
+                        <span className="h-2 w-2 rounded-full bg-brand" />
+                        Membresías:{' '}
+                        <strong className="font-mono text-bone">{soles(totalMembresiasCat)}</strong>{' '}
+                        <span className="text-[11px]">({pctMem}%)</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-muted">
+                        <span className="h-2 w-2 rounded-full bg-ok" />
+                        Tienda:{' '}
+                        <strong className="font-mono text-bone">{soles(totalTiendaCat)}</strong>{' '}
+                        <span className="text-[11px]">({pctTienda}%)</span>
+                      </span>
+                    </div>
+                    {totalMostrador > 0 && (
+                      <span className="rounded bg-ok/10 px-2.5 py-1 font-medium text-ok">
+                        Ganancia est. tienda:{' '}
+                        <strong className="font-mono">{soles(gananciaMostrador)}</strong>
+                      </span>
+                    )}
                   </div>
-                  {totalMostrador > 0 && (
-                    <span className="rounded bg-ok/10 px-2.5 py-1 font-medium text-ok">
-                      Ganancia est. tienda: <strong className="font-mono">{soles(gananciaMostrador)}</strong>
-                    </span>
-                  )}
+                  <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-2">
+                    {pctMem > 0 && (
+                      <div className="bar-fill h-full bg-brand" style={{ width: `${pctMem}%` }} />
+                    )}
+                    {pctTienda > 0 && (
+                      <div className="bar-fill h-full bg-ok" style={{ width: `${pctTienda}%` }} />
+                    )}
+                  </div>
                 </div>
               )}
             </div>
           </section>
 
-          {/* 2. Centro de acción del dueño: Dinero por cobrar y clientes a contactar */}
-          {accionables && (
-            <section aria-label="Centro de acción" className="panel-card space-y-4 p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-3">
-                <div>
-                  <h2 className="section-title flex items-center gap-2 text-base">
-                    <AlertTriangle size={16} className="text-brand" />
-                    Centro de acción · Dinero y retención
-                  </h2>
-                  <p className="text-xs text-muted">
-                    Contacta en 1 clic a quienes deben, están por vencer o dejaron de venir
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  {stockBajoProductos.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setPestana('catalogo')}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-warn/40 bg-warn/10 px-2.5 py-1 font-medium text-warn hover:bg-warn/20"
-                    >
-                      <Package size={13} />
-                      {stockBajoProductos.length} prod. con stock bajo
-                    </button>
-                  )}
-                  {leadsNuevos > 0 && (
-                    <Link
-                      href="/prospectos"
-                      className="inline-flex items-center gap-1.5 rounded-md border border-brand/40 bg-brand/10 px-2.5 py-1 font-medium text-brand hover:bg-brand/20"
-                    >
-                      <Target size={13} />
-                      {leadsNuevos} prospecto{leadsNuevos === 1 ? '' : 's'} sin atender
-                    </Link>
-                  )}
-                </div>
-              </div>
-
-              {/* 3 selectores accionables */}
-              <div className="grid gap-2.5 sm:grid-cols-3">
-                <button
-                  type="button"
-                  onClick={() => setTabAccion('deudas')}
-                  className={`rounded-md border p-3.5 text-left transition-colors ${
-                    tabAccion === 'deudas'
-                      ? 'border-bad bg-bad/10'
-                      : 'border-line bg-ink/40 hover:border-line/90'
-                  }`}
-                >
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-bad">
-                    Deudas por cobrar ({accionables.totalDeudores})
-                  </span>
-                  <p className="mt-1 font-mono text-xl font-bold text-bone tabular-nums">
-                    {soles(accionables.montoDeudaTotal)}
-                  </p>
-                  <span className="text-[11px] text-muted">Saldos pendientes en socios</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTabAccion('renovar')}
-                  className={`rounded-md border p-3.5 text-left transition-colors ${
-                    tabAccion === 'renovar'
-                      ? 'border-warn bg-warn/10'
-                      : 'border-line bg-ink/40 hover:border-line/90'
-                  }`}
-                >
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-warn">
-                    Por vencer / vencidos ({accionables.totalPorRenovar})
-                  </span>
-                  <p className="mt-1 font-mono text-xl font-bold text-bone tabular-nums">
-                    ≈ {soles(accionables.valorRenovacionEstimado)}
-                  </p>
-                  <span className="text-[11px] text-muted">En riesgo esta semana (-7d a +3d)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTabAccion('inactivos')}
-                  className={`rounded-md border p-3.5 text-left transition-colors ${
-                    tabAccion === 'inactivos'
-                      ? 'border-brand bg-brand/10'
-                      : 'border-line bg-ink/40 hover:border-line/90'
-                  }`}
-                >
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-brand">
-                    Sin venir 7+ días ({accionables.totalInactivos})
-                  </span>
-                  <p className="mt-1 font-mono text-xl font-bold text-bone tabular-nums">
-                    {accionables.totalInactivos} socios
-                  </p>
-                  <span className="text-[11px] text-muted">Activos en riesgo de abandono</span>
-                </button>
-              </div>
-
-              {/* Lista de contactos rápidos según pestaña */}
-              {(() => {
-                const lista =
-                  tabAccion === 'deudas'
-                    ? accionables.conDeuda
-                    : tabAccion === 'renovar'
-                    ? accionables.porRenovar
-                    : accionables.inactivos;
-
-                if (lista.length === 0) {
-                  return (
-                    <p className="rounded-md bg-ink/40 px-4 py-5 text-center text-xs text-muted">
-                      No hay socios pendientes en esta categoría.
-                    </p>
-                  );
-                }
-
-                return (
-                  <ul className="divide-y divide-line/60 rounded-md border border-line/70 bg-ink/40">
-                    {lista.map((s) => {
-                      const telLimpio = (s.telefono ?? '').replace(/\D/g, '');
-                      const msgWa =
-                        tabAccion === 'deudas'
-                          ? `Hola ${s.nombres}, te saludamos de Zentra Fitness. Te recordamos cordialmente tu saldo pendiente de ${soles(
-                              s.saldo_pendiente
-                            )} de tu membresía (${s.plan ?? 'plan'}). ¡Te esperamos!`
-                          : tabAccion === 'renovar'
-                          ? `¡Hola ${s.nombres}! Te escribimos de Zentra Fitness. Tu plan ${
-                              s.plan ?? ''
-                            } ${
-                              s.dias_restantes !== null && s.dias_restantes < 0
-                                ? `venció hace ${Math.abs(s.dias_restantes)} días`
-                                : s.dias_restantes === 0
-                                ? 'vence hoy'
-                                : `vence en ${s.dias_restantes} días`
-                            }. ¿Te ayudamos a renovarlo para que no pierdas tu ritmo?`
-                          : `¡Hola ${s.nombres}! Te extrañamos en Zentra Fitness 💪 Llevas ${
-                              s.diasSinVenir ?? 7
-                            } días sin venir y tu membresía sigue vigente. ¡Te esperamos esta semana!`;
-
-                      return (
-                        <li
-                          key={s.socio_id}
-                          className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate font-semibold text-bone">
-                              {formatearNombreSocio(s)}
-                            </p>
-                            <p className="mt-0.5 text-[11px] text-muted">
-                              DNI {s.dni}
-                              {s.plan && ` · ${s.plan}`}
-                              {tabAccion === 'deudas' && (
-                                <strong className="ml-1.5 text-bad tabular-nums">
-                                  · Debe {soles(s.saldo_pendiente)}
-                                </strong>
-                              )}
-                              {tabAccion === 'renovar' && s.dias_restantes !== null && (
-                                <strong className="ml-1.5 text-warn">
-                                  ·{' '}
-                                  {s.dias_restantes < 0
-                                    ? `Venció hace ${Math.abs(s.dias_restantes)}d`
-                                    : s.dias_restantes === 0
-                                    ? 'Vence hoy'
-                                    : `Quedan ${s.dias_restantes}d`}
-                                </strong>
-                              )}
-                              {tabAccion === 'inactivos' && (
-                                <span className="ml-1.5 inline-flex items-center gap-1 text-warn">
-                                  · <Clock size={10} /> {s.diasSinVenir}d sin asistir
-                                </span>
-                              )}
-                            </p>
-                          </div>
-
-                          {telLimpio ? (
-                            <a
-                              href={`https://wa.me/51${telLimpio}?text=${encodeURIComponent(msgWa)}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="btn btn-secondary !min-h-8 !px-2.5 text-[11px] text-ok hover:text-ok"
-                            >
-                              <MessageCircle size={13} />
-                              WhatsApp
-                            </a>
-                          ) : (
-                            <span className="text-[11px] text-muted">Sin teléfono</span>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                );
-              })()}
-            </section>
-          )}
-
-          {/* 3. Control de caja: Anulaciones y descuadres en cierres */}
-          {controlCaja && (
-            <section aria-label="Control de caja" className="panel-card p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3">
-                <h2 className="section-title flex items-center gap-2 text-base">
-                  <ShieldAlert size={16} className="text-brand" />
-                  Control de caja del período
-                </h2>
-                <span className="text-xs text-muted tabular-nums">
-                  {controlCaja.anulaciones.length} anulaciones ({soles(controlCaja.totalAnulado)}) ·{' '}
-                  {controlCaja.turnosDescuadrados.length} cierres con diferencia
-                </span>
-              </div>
-
-              {controlCaja.anulaciones.length === 0 &&
-              controlCaja.turnosDescuadrados.length === 0 ? (
-                <p className="mt-3 flex items-center gap-2 rounded-md bg-ok/10 px-3.5 py-2.5 text-xs font-medium text-ok">
-                  <CheckCircle2 size={15} />
-                  Todo cuadrado en este período: sin anulaciones ni diferencias en cierres de turno.
-                </p>
-              ) : (
-                <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                  <div>
-                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                      Operaciones anuladas ({controlCaja.anulaciones.length})
-                    </p>
-                    {controlCaja.anulaciones.length === 0 ? (
-                      <p className="rounded-md bg-ink/40 p-3 text-xs text-muted">
-                        Sin anulaciones en este rango.
-                      </p>
-                    ) : (
-                      <ul className="max-h-48 divide-y divide-line/60 overflow-y-auto rounded-md border border-line/70 bg-ink/40 text-xs">
-                        {controlCaja.anulaciones.slice(0, 6).map((a) => (
-                          <li key={a.id} className="flex items-start justify-between gap-2 px-3 py-2">
-                            <div className="min-w-0">
-                              <p className="truncate font-medium text-bone">
-                                {a.concepto}
-                                {a.cliente ? ` · ${a.cliente}` : ''}
-                              </p>
-                              <p className="text-[11px] text-bad">Motivo: {a.motivo}</p>
-                            </div>
-                            <span className="shrink-0 font-mono font-semibold text-muted tabular-nums">
-                              {soles(a.monto)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  <div>
-                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                      Cierres con sobrante / faltante ({controlCaja.turnosDescuadrados.length})
-                    </p>
-                    {controlCaja.turnosDescuadrados.length === 0 ? (
-                      <p className="rounded-md bg-ink/40 p-3 text-xs text-muted">
-                        Todos los turnos cerraron exactos (S/ 0.00 de diferencia).
-                      </p>
-                    ) : (
-                      <ul className="max-h-48 divide-y divide-line/60 overflow-y-auto rounded-md border border-line/70 bg-ink/40 text-xs">
-                        {controlCaja.turnosDescuadrados.slice(0, 6).map((t) => (
-                          <li key={t.id} className="flex items-center justify-between gap-2 px-3 py-2">
-                            <div className="min-w-0">
-                              <p className="font-medium text-bone">
-                                {formatearFechaDMY(t.fecha)} · Turno {t.turno}
-                              </p>
-                              {t.observaciones && (
-                                <p className="truncate text-[11px] text-muted">{t.observaciones}</p>
-                              )}
-                            </div>
-                            <span
-                              className={`shrink-0 font-mono font-bold tabular-nums ${
-                                t.diferencia > 0 ? 'text-warn' : 'text-bad'
-                              }`}
-                            >
-                              {t.diferencia > 0 ? `+${soles(t.diferencia)}` : soles(t.diferencia)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* 4. Calendario mensual interactivo con resumen por día */}
+          {/* 2. Actividad por día (Calendario mensual interactivo arriba como antes) */}
           {gymId && (
             <AdminDailyCalendar
               gymId={gymId}
@@ -867,9 +646,525 @@ export default function AdminPage() {
             />
           )}
 
-          {/* 5. Salud general del padrón */}
-          {gymId && <GymStatsSection gymId={gymId} seccion="salud" />}
+          {/* 3. Grilla visual: Salud del padrón + Gráfico de Dinero en riesgo y retención */}
+          <div className="grid items-stretch gap-6 lg:grid-cols-12">
+            {gymId && (
+              <div className="lg:col-span-5">
+                <GymStatsSection gymId={gymId} seccion="salud" />
+              </div>
+            )}
+
+            {accionables && (
+              <section
+                aria-label="Dinero en riesgo y retención"
+                className="panel-card flex h-full flex-col justify-between space-y-4 p-5 lg:col-span-7"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3">
+                  <div>
+                    <h3 className="section-title flex items-center gap-2 text-base">
+                      <AlertTriangle size={16} strokeWidth={1.75} className="text-brand" />
+                      Dinero en riesgo y retención
+                    </h3>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      Resumen visual para recuperar cobros y renovaciones
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setModalAccionAbierto(true)}
+                    className="btn btn-secondary !min-h-8 !border-brand/40 !bg-brand/10 !px-3 text-xs !text-brand hover:!bg-brand/20"
+                  >
+                    <ExternalLink size={13} strokeWidth={1.75} />
+                    Ver detalle y contactar
+                  </button>
+                </div>
+
+                {/* Gráfico Donut del dinero recuperable */}
+                <div className="py-1">
+                  <DonutChart
+                    items={[
+                      {
+                        label: `Deudas por cobrar (${accionables.totalDeudores})`,
+                        value: accionables.montoDeudaTotal,
+                        color: '#ef4444',
+                        sublabel: 'Saldo pendiente',
+                      },
+                      {
+                        label: `Por vencer / vencidos (${accionables.totalPorRenovar})`,
+                        value: accionables.valorRenovacionEstimado,
+                        color: '#ff8a1f',
+                        sublabel: 'Renovación -7d a +3d',
+                      },
+                    ]}
+                    centerLabel="En juego"
+                    centerValue={soles(
+                      accionables.montoDeudaTotal + accionables.valorRenovacionEstimado
+                    )}
+                    formatValue={soles}
+                    emptyText="Sin deudas ni renovaciones urgentes en riesgo."
+                    size={168}
+                  />
+                </div>
+
+                {/* 3 tarjetas resumen clicables para abrir detalle directo en esa pestaña */}
+                <div className="space-y-2.5 border-t border-line/70 pt-3.5">
+                  <div className="grid grid-cols-3 gap-2.5 tabular-nums">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTabAccion('deudas');
+                        setModalAccionAbierto(true);
+                      }}
+                      className="rounded-md border border-bad/30 bg-bad/5 px-3 py-2 text-left transition-colors hover:border-bad/60 hover:bg-bad/10"
+                    >
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-bad">
+                        Deudas ({accionables.totalDeudores})
+                      </span>
+                      <span className="mt-0.5 block font-mono text-sm font-bold text-bone sm:text-base">
+                        {soles(accionables.montoDeudaTotal)}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTabAccion('renovar');
+                        setModalAccionAbierto(true);
+                      }}
+                      className="rounded-md border border-warn/30 bg-warn/5 px-3 py-2 text-left transition-colors hover:border-warn/60 hover:bg-warn/10"
+                    >
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-warn">
+                        Renovar ({accionables.totalPorRenovar})
+                      </span>
+                      <span className="mt-0.5 block font-mono text-sm font-bold text-bone sm:text-base">
+                        ≈ {soles(accionables.valorRenovacionEstimado)}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTabAccion('inactivos');
+                        setModalAccionAbierto(true);
+                      }}
+                      className="rounded-md border border-brand/30 bg-brand/5 px-3 py-2 text-left transition-colors hover:border-brand/60 hover:bg-brand/10"
+                    >
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-brand">
+                        Inactivos 7d+
+                      </span>
+                      <span className="mt-0.5 block font-mono text-sm font-bold text-bone sm:text-base">
+                        {accionables.totalInactivos} socios
+                      </span>
+                    </button>
+                  </div>
+
+                  {(stockBajoProductos.length > 0 || leadsNuevos > 0) && (
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
+                      {stockBajoProductos.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setPestana('catalogo')}
+                          className="inline-flex items-center gap-1.5 rounded border border-warn/40 bg-warn/10 px-2.5 py-1 font-medium text-warn hover:bg-warn/20"
+                        >
+                          <Package size={12} />
+                          {stockBajoProductos.length} prod. con stock bajo
+                        </button>
+                      )}
+                      {leadsNuevos > 0 && (
+                        <Link
+                          href="/prospectos"
+                          className="inline-flex items-center gap-1.5 rounded border border-brand/40 bg-brand/10 px-2.5 py-1 font-medium text-brand hover:bg-brand/20"
+                        >
+                          <Target size={12} />
+                          {leadsNuevos} prospecto{leadsNuevos === 1 ? '' : 's'} sin atender
+                        </Link>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+          </div>
+
+          {/* 4. Control de caja del período: Resumen visual de auditoría + detalle expandible */}
+          {controlCaja && (
+            <section aria-label="Control de caja" className="panel-card space-y-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3">
+                <div>
+                  <h2 className="section-title flex items-center gap-2 text-base">
+                    <ShieldAlert size={16} className="text-brand" />
+                    Control y auditoría de caja del período
+                  </h2>
+                  <p className="text-xs text-muted">
+                    Supervisión automática de anulaciones y cuadre de turnos cerrados
+                  </p>
+                </div>
+
+                {(controlCaja.anulaciones.length > 0 ||
+                  controlCaja.turnosDescuadrados.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => setVerDetalleControl((v) => !v)}
+                    className="btn btn-secondary !min-h-8 !px-3 text-xs"
+                  >
+                    <span>{verDetalleControl ? 'Ocultar detalle' : 'Ver detalle'}</span>
+                    <ChevronDown
+                      size={14}
+                      className={`transition-transform ${verDetalleControl ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                )}
+              </div>
+
+              {(() => {
+                const difNetaTurnos = Math.round(
+                  controlCaja.turnosDescuadrados.reduce((s, t) => s + t.diferencia, 0) * 100
+                ) / 100;
+                const todoCuadrado =
+                  controlCaja.anulaciones.length === 0 &&
+                  controlCaja.turnosDescuadrados.length === 0;
+                return (
+                  <div className="grid gap-3 sm:grid-cols-3 tabular-nums">
+                    <div
+                      className={`rounded-md border p-3.5 ${
+                        todoCuadrado
+                          ? 'border-ok/35 bg-ok/10'
+                          : 'border-warn/40 bg-warn/10'
+                      }`}
+                    >
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Estado del control
+                      </span>
+                      <p
+                        className={`mt-1 flex items-center gap-1.5 text-sm font-bold sm:text-base ${
+                          todoCuadrado ? 'text-ok' : 'text-warn'
+                        }`}
+                      >
+                        {todoCuadrado ? (
+                          <>
+                            <CheckCircle2 size={16} /> Todo cuadrado
+                          </>
+                        ) : (
+                          <>
+                            <AlertTriangle size={16} /> Con observaciones
+                          </>
+                        )}
+                      </p>
+                      <span className="text-[11px] text-muted">
+                        {todoCuadrado
+                          ? 'Sin anulaciones ni descuadres'
+                          : 'Revisa los motivos en el detalle'}
+                      </span>
+                    </div>
+
+                    <div className="rounded-md border border-line/70 bg-ink/40 p-3.5">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Operaciones anuladas ({controlCaja.anulaciones.length})
+                      </span>
+                      <p
+                        className={`mt-1 font-mono text-xl font-bold ${
+                          controlCaja.totalAnulado > 0 ? 'text-warn' : 'text-bone'
+                        }`}
+                      >
+                        {soles(controlCaja.totalAnulado)}
+                      </p>
+                      <span className="text-[11px] text-muted">Monto total anulado</span>
+                    </div>
+
+                    <div className="rounded-md border border-line/70 bg-ink/40 p-3.5">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Cierres con diferencia ({controlCaja.turnosDescuadrados.length})
+                      </span>
+                      <p
+                        className={`mt-1 font-mono text-xl font-bold ${
+                          difNetaTurnos === 0
+                            ? 'text-ok'
+                            : difNetaTurnos > 0
+                            ? 'text-warn'
+                            : 'text-bad'
+                        }`}
+                      >
+                        {difNetaTurnos > 0 ? `+${soles(difNetaTurnos)}` : soles(difNetaTurnos)}
+                      </p>
+                      <span className="text-[11px] text-muted">Balance de sobrantes/faltantes</span>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {verDetalleControl &&
+                (controlCaja.anulaciones.length > 0 ||
+                  controlCaja.turnosDescuadrados.length > 0) && (
+                  <div className="grid gap-4 border-t border-line/60 pt-4 lg:grid-cols-2">
+                    <div>
+                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Operaciones anuladas ({controlCaja.anulaciones.length})
+                      </p>
+                      {controlCaja.anulaciones.length === 0 ? (
+                        <p className="rounded-md bg-ink/40 p-3 text-xs text-muted">
+                          Sin anulaciones en este rango.
+                        </p>
+                      ) : (
+                        <ul className="max-h-52 divide-y divide-line/60 overflow-y-auto rounded-md border border-line/70 bg-ink/40 text-xs">
+                          {controlCaja.anulaciones.map((a) => (
+                            <li
+                              key={a.id}
+                              className="flex items-start justify-between gap-2 px-3 py-2"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate font-medium text-bone">
+                                  {a.concepto}
+                                  {a.cliente ? ` · ${a.cliente}` : ''}
+                                </p>
+                                <p className="text-[11px] text-bad">Motivo: {a.motivo}</p>
+                              </div>
+                              <span className="shrink-0 font-mono font-semibold text-muted tabular-nums">
+                                {soles(a.monto)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    <div>
+                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Cierres con sobrante / faltante ({controlCaja.turnosDescuadrados.length})
+                      </p>
+                      {controlCaja.turnosDescuadrados.length === 0 ? (
+                        <p className="rounded-md bg-ink/40 p-3 text-xs text-muted">
+                          Todos los turnos cerraron exactos (S/ 0.00 de diferencia).
+                        </p>
+                      ) : (
+                        <ul className="max-h-52 divide-y divide-line/60 overflow-y-auto rounded-md border border-line/70 bg-ink/40 text-xs">
+                          {controlCaja.turnosDescuadrados.map((t) => (
+                            <li
+                              key={t.id}
+                              className="flex items-center justify-between gap-2 px-3 py-2"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-medium text-bone">
+                                  {formatearFechaDMY(t.fecha)} · Turno {t.turno}
+                                </p>
+                                {t.observaciones && (
+                                  <p className="truncate text-[11px] text-muted">{t.observaciones}</p>
+                                )}
+                              </div>
+                              <span
+                                className={`shrink-0 font-mono font-bold tabular-nums ${
+                                  t.diferencia > 0 ? 'text-warn' : 'text-bad'
+                                }`}
+                              >
+                                {t.diferencia > 0 ? `+${soles(t.diferencia)}` : soles(t.diferencia)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                )}
+            </section>
+          )}
         </>
+      )}
+
+      {/* Modal expandible: Detalle de Dinero en riesgo y retención */}
+      {modalAccionAbierto && accionables && (
+        <Portal>
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setModalAccionAbierto(false);
+            }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs sm:items-center sm:p-4"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Detalle de dinero en riesgo y retención"
+              className="panel-card modal-animate flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-2xl"
+            >
+              <header className="flex items-start justify-between gap-3 border-b border-line/80 px-5 py-4">
+                <div>
+                  <h2 className="section-title text-lg">Detalle · Dinero en riesgo y retención</h2>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Escribe por WhatsApp en 1 clic o completa teléfonos faltantes desde Socios
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModalAccionAbierto(false)}
+                  className="btn btn-ghost !min-h-8 !px-2"
+                  aria-label="Cerrar"
+                >
+                  <X size={16} />
+                </button>
+              </header>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-surface-2/40 px-5 py-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      {
+                        id: 'deudas' as const,
+                        label: `Por cobrar (${accionables.totalDeudores})`,
+                        cls: 'border-bad bg-bad/15 text-bad',
+                      },
+                      {
+                        id: 'renovar' as const,
+                        label: `Por renovar (${accionables.totalPorRenovar})`,
+                        cls: 'border-warn bg-warn/15 text-warn',
+                      },
+                      {
+                        id: 'inactivos' as const,
+                        label: `Inactivos 7d+ (${accionables.totalInactivos})`,
+                        cls: 'border-brand bg-brand/15 text-brand',
+                      },
+                    ]
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setTabAccion(t.id)}
+                      className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        tabAccion === t.id
+                          ? t.cls
+                          : 'border-line bg-surface text-muted hover:text-bone'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted hover:text-bone">
+                  <input
+                    type="checkbox"
+                    checked={soloConTelefono}
+                    onChange={(e) => setSoloConTelefono(e.target.checked)}
+                    className="accent-brand"
+                  />
+                  Solo con WhatsApp
+                </label>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-5">
+                {(() => {
+                  const baseLista =
+                    tabAccion === 'deudas'
+                      ? accionables.conDeuda
+                      : tabAccion === 'renovar'
+                      ? accionables.porRenovar
+                      : accionables.inactivos;
+
+                  const filtrada = soloConTelefono
+                    ? baseLista.filter((s) => Boolean((s.telefono ?? '').replace(/\D/g, '')))
+                    : baseLista;
+
+                  if (filtrada.length === 0) {
+                    return (
+                      <p className="rounded-md bg-ink/40 px-4 py-8 text-center text-xs text-muted">
+                        {soloConTelefono
+                          ? 'Ninguno de los socios en esta categoría tiene teléfono registrado.'
+                          : 'No hay socios pendientes en esta categoría.'}
+                      </p>
+                    );
+                  }
+
+                  return (
+                    <ul className="divide-y divide-line/60 rounded-md border border-line/70 bg-ink/40">
+                      {filtrada.map((s) => {
+                        const telLimpio = (s.telefono ?? '').replace(/\D/g, '');
+                        const msgWa =
+                          tabAccion === 'deudas'
+                            ? `Hola ${s.nombres}, te saludamos de Zentra Fitness. Te recordamos cordialmente tu saldo pendiente de ${soles(
+                                s.saldo_pendiente
+                              )} de tu membresía (${s.plan ?? 'plan'}). ¡Te esperamos!`
+                            : tabAccion === 'renovar'
+                            ? `¡Hola ${s.nombres}! Te escribimos de Zentra Fitness. Tu plan ${
+                                s.plan ?? ''
+                              } ${
+                                s.dias_restantes !== null && s.dias_restantes < 0
+                                  ? `venció hace ${Math.abs(s.dias_restantes)} días`
+                                  : s.dias_restantes === 0
+                                  ? 'vence hoy'
+                                  : `vence en ${s.dias_restantes} días`
+                              }. ¿Te ayudamos a renovarlo para que no pierdas tu ritmo?`
+                            : `¡Hola ${s.nombres}! Te extrañamos en Zentra Fitness 💪 Llevas ${
+                                s.diasSinVenir ?? 7
+                              } días sin venir y tu membresía sigue vigente. ¡Te esperamos esta semana!`;
+
+                        return (
+                          <li
+                            key={s.socio_id}
+                            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate font-semibold text-bone">
+                                {formatearNombreSocio(s)}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-muted">
+                                DNI {s.dni}
+                                {s.plan && ` · ${s.plan}`}
+                                {tabAccion === 'deudas' && (
+                                  <strong className="ml-1.5 text-bad tabular-nums">
+                                    · Debe {soles(s.saldo_pendiente)}
+                                  </strong>
+                                )}
+                                {tabAccion === 'renovar' && s.dias_restantes !== null && (
+                                  <strong className="ml-1.5 text-warn">
+                                    ·{' '}
+                                    {s.dias_restantes < 0
+                                      ? `Venció hace ${Math.abs(s.dias_restantes)}d`
+                                      : s.dias_restantes === 0
+                                      ? 'Vence hoy'
+                                      : `Quedan ${s.dias_restantes}d`}
+                                  </strong>
+                                )}
+                                {tabAccion === 'inactivos' && (
+                                  <span className="ml-1.5 inline-flex items-center gap-1 text-warn">
+                                    · <Clock size={10} /> {s.diasSinVenir}d sin asistir
+                                  </span>
+                                )}
+                              </p>
+                            </div>
+
+                            {telLimpio ? (
+                              <a
+                                href={`https://wa.me/51${telLimpio}?text=${encodeURIComponent(msgWa)}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="btn btn-secondary !min-h-8 !px-2.5 text-[11px] text-ok hover:text-ok"
+                              >
+                                <MessageCircle size={13} />
+                                WhatsApp
+                              </a>
+                            ) : (
+                              <Link
+                                href="/socios"
+                                className="text-[11px] text-muted underline hover:text-bone"
+                              >
+                                Sin teléfono
+                              </Link>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  );
+                })()}
+              </div>
+
+              <footer className="flex items-center justify-between border-t border-line/70 px-5 py-3 text-xs text-muted">
+                <span>Mostrando los principales registros prioritarios</span>
+                <Link href="/socios" className="font-medium text-brand hover:underline">
+                  Ir al padrón de Socios →
+                </Link>
+              </footer>
+            </div>
+          </div>
+        </Portal>
       )}
 
       {pestana === 'analisis' && (

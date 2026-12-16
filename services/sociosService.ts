@@ -212,13 +212,13 @@ export async function obtenerAccionablesPadron(
   inactivosTodos.sort((a, b) => (b.diasSinVenir ?? 0) - (a.diasSinVenir ?? 0));
 
   return {
-    conDeuda: deudoresTodos.slice(0, 8),
+    conDeuda: deudoresTodos.slice(0, 50),
     totalDeudores: deudoresTodos.length,
     montoDeudaTotal: Math.round(montoDeudaTotal * 100) / 100,
-    porRenovar: porRenovarTodos.slice(0, 8),
+    porRenovar: porRenovarTodos.slice(0, 50),
     totalPorRenovar: porRenovarTodos.length,
     valorRenovacionEstimado: Math.round(valorRenovacionEstimado * 100) / 100,
-    inactivos: inactivosTodos.slice(0, 8),
+    inactivos: inactivosTodos.slice(0, 50),
     totalInactivos: inactivosTodos.length,
   };
 }

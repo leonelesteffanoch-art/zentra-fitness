@@ -207,13 +207,16 @@ export function GymStatsSection({ gymId, seccion = 'ambos' }: Props) {
   const mostrarAsis = seccion === 'ambos' || seccion === 'asistencias';
 
   return (
-    <section aria-label="Estadísticas operativas" className="space-y-4">
+    <section
+      aria-label="Estadísticas operativas"
+      className={seccion === 'salud' ? 'h-full' : 'space-y-4'}
+    >
       {seccion === 'ambos' && <h2 className="section-title text-lg">Socios y asistencias</h2>}
 
-      <div className={seccion === 'ambos' ? 'grid gap-6 lg:grid-cols-12' : ''}>
+      <div className={seccion === 'ambos' ? 'grid gap-6 lg:grid-cols-12' : seccion === 'salud' ? 'h-full' : ''}>
         {/* Columna izquierda: Salud del padrón */}
         {mostrarSalud && (
-        <article className={`panel-card flex flex-col p-5 ${seccion === 'ambos' ? 'lg:col-span-5' : ''}`}>
+        <article className={`panel-card flex h-full flex-col p-5 ${seccion === 'ambos' ? 'lg:col-span-5' : ''}`}>
           <div className="flex items-center justify-between border-b border-line/70 pb-3">
             <h3 className="section-title flex items-center gap-2 text-base">
               <Users size={16} strokeWidth={1.75} className="text-brand" />
