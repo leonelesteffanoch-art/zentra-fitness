@@ -30,9 +30,10 @@ function formatearHoraLima(isoHora: string): string {
 interface Props {
   asistencias: Asistencia[];
   planNombre?: string | null;
+  compact?: boolean;
 }
 
-export function WeeklyAttendanceCalendar({ asistencias, planNombre }: Props) {
+export function WeeklyAttendanceCalendar({ asistencias, planNombre, compact = false }: Props) {
   const hoy = hoyLima();
   const ayer = sumarDias(hoy, -1);
   const lunes = obtenerLunesSemanaActual(hoy);
@@ -62,7 +63,11 @@ export function WeeklyAttendanceCalendar({ asistencias, planNombre }: Props) {
   const asistioHoy = diasSemana.find((d) => d.esHoy)?.asistio ?? false;
 
   return (
-    <div className="flex h-full flex-col justify-between space-y-3 rounded-lg border border-line/80 bg-ink/50 p-4">
+    <div
+      className={`flex flex-col space-y-3 rounded-lg border border-line/80 bg-ink/50 p-4 ${
+        compact ? '' : 'h-full justify-between'
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-medium text-bone">
           <CalendarDays size={15} strokeWidth={1.75} className="text-brand" />

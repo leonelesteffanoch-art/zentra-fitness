@@ -458,98 +458,88 @@ export default function SociosPage() {
         </div>
       </div>
 
-      {/* Cinta compacta de KPIs interactivos + barra integrada */}
+      {/* Tarjetas KPI grandes interactivas + barra de distribución */}
       {resumenPadron && (
         <div className="shrink-0 space-y-1.5">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
             <button
               type="button"
               onClick={() => cambiarFiltro('todos')}
-              className={`panel-card panel-card-interactive flex items-center justify-between px-3 py-2 text-left ${
+              className={`panel-card panel-card-interactive px-3.5 py-2.5 text-left ${
                 filtro === 'todos' ? '!border-brand ring-1 ring-brand/30' : ''
               }`}
             >
-              <div>
-                <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">
-                  Total
-                </span>
-                <span className="text-[11px] text-muted">Padrón</span>
-              </div>
-              <p className="font-mono text-xl font-bold text-bone tabular-nums">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Total padrón
+              </span>
+              <p className="mt-0.5 font-mono text-2xl font-bold text-bone tabular-nums">
                 {resumenPadron.total}
               </p>
+              <span className="text-[11px] text-muted">100% registrados</span>
             </button>
 
             <button
               type="button"
               onClick={() => cambiarFiltro('activos')}
-              className={`panel-card panel-card-interactive flex items-center justify-between px-3 py-2 text-left ${
+              className={`panel-card panel-card-interactive px-3.5 py-2.5 text-left ${
                 filtro === 'activos' ? '!border-ok ring-1 ring-ok/30' : ''
               }`}
             >
-              <div>
-                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-ok">
-                  <span className="h-1.5 w-1.5 rounded-full bg-ok" /> Activos
-                </span>
-                <span className="text-[11px] text-muted">{pctActivos}% del total</span>
-              </div>
-              <p className="font-mono text-xl font-bold text-ok tabular-nums">
+              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ok">
+                <span className="h-2 w-2 rounded-full bg-ok" /> Activos
+              </span>
+              <p className="mt-0.5 font-mono text-2xl font-bold text-ok tabular-nums">
                 {resumenPadron.activos}
               </p>
+              <span className="text-[11px] text-muted">{pctActivos}% del total</span>
             </button>
 
             <button
               type="button"
               onClick={() => cambiarFiltro('por_vencer')}
-              className={`panel-card panel-card-interactive flex items-center justify-between px-3 py-2 text-left ${
+              className={`panel-card panel-card-interactive px-3.5 py-2.5 text-left ${
                 filtro === 'por_vencer' ? '!border-warn ring-1 ring-warn/30' : ''
               }`}
             >
-              <div>
-                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-warn">
-                  <span className="h-1.5 w-1.5 rounded-full bg-warn" /> Por vencer
-                </span>
-                <span className="text-[11px] text-muted">≤ 3 días</span>
-              </div>
-              <p className="font-mono text-xl font-bold text-warn tabular-nums">
+              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-warn">
+                <span className="h-2 w-2 rounded-full bg-warn" /> Por vencer (≤3d)
+              </span>
+              <p className="mt-0.5 font-mono text-2xl font-bold text-warn tabular-nums">
                 {resumenPadron.porVencer}
               </p>
+              <span className="text-[11px] text-muted">Renovación próxima</span>
             </button>
 
             <button
               type="button"
               onClick={() => cambiarFiltro('vencidos')}
-              className={`panel-card panel-card-interactive flex items-center justify-between px-3 py-2 text-left ${
+              className={`panel-card panel-card-interactive px-3.5 py-2.5 text-left ${
                 filtro === 'vencidos' ? '!border-bad ring-1 ring-bad/30' : ''
               }`}
             >
-              <div>
-                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-bad">
-                  <span className="h-1.5 w-1.5 rounded-full bg-bad" /> Vencidos
-                </span>
-                <span className="text-[11px] text-muted">{pctVencidos}% padrón</span>
-              </div>
-              <p className="font-mono text-xl font-bold text-bad tabular-nums">
+              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-bad">
+                <span className="h-2 w-2 rounded-full bg-bad" /> Vencidos
+              </span>
+              <p className="mt-0.5 font-mono text-2xl font-bold text-bad tabular-nums">
                 {resumenPadron.vencidos}
               </p>
+              <span className="text-[11px] text-muted">{pctVencidos}% por recuperar</span>
             </button>
 
             <button
               type="button"
               onClick={() => cambiarFiltro('morosos')}
-              className={`panel-card panel-card-interactive col-span-2 flex items-center justify-between px-3 py-2 text-left sm:col-span-1 ${
+              className={`panel-card panel-card-interactive col-span-2 px-3.5 py-2.5 text-left sm:col-span-1 ${
                 filtro === 'morosos' ? '!border-bad ring-1 ring-bad/40' : ''
               }`}
             >
-              <div>
-                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-bad">
-                  <span className="h-1.5 w-1.5 rounded-full bg-bad" /> Deudas ({resumenPadron.morosos})
-                </span>
-                <span className="text-[11px] text-muted">Por cobrar</span>
-              </div>
-              <p className="font-mono text-base font-bold text-bad tabular-nums">
+              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-bad">
+                <span className="h-2 w-2 rounded-full bg-bad" /> Saldos ({resumenPadron.morosos})
+              </span>
+              <p className="mt-0.5 font-mono text-xl font-bold text-bad tabular-nums">
                 {soles(resumenPadron.deudaTotal)}
               </p>
+              <span className="text-[11px] text-muted">Saldo por cobrar</span>
             </button>
           </div>
 
@@ -771,45 +761,43 @@ export default function SociosPage() {
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col">
-                {/* Bloque superior fijo: Identidad + Acciones + Plan actual editable sin scroll */}
-                <div className="shrink-0 space-y-2.5 border-b border-line/70 pb-3">
-                  {/* 1. Identidad + estado */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="truncate font-display text-xl tracking-wide text-bone">
-                          {formatearNombreSocio(seleccionado)}
-                        </h2>
-                        <span
-                          className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${badgeActual?.cls ?? ''}`}
-                        >
-                          {badgeActual?.txt ?? ''}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
-                        <span>
-                          DNI <strong className="font-mono font-medium text-bone">{seleccionado.dni}</strong>
-                        </span>
-                        {seleccionado.telefono ? (
-                          <span>
-                            Tel{' '}
-                            <strong className="font-mono font-medium tabular-nums text-bone">
-                              {seleccionado.telefono}
-                            </strong>
-                          </span>
-                        ) : (
-                          <span className="text-warn/90">Sin teléfono</span>
-                        )}
-                      </p>
+                {/* Bloque superior fijo: Identidad + Acciones centradas + Plan actual */}
+                <div className="shrink-0 space-y-2.5 pb-3">
+                  {/* 1. Identidad + estado centrados */}
+                  <div className="text-center">
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <h2 className="truncate font-display text-xl tracking-wide text-bone">
+                        {formatearNombreSocio(seleccionado)}
+                      </h2>
+                      <span
+                        className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${badgeActual?.cls ?? ''}`}
+                      >
+                        {badgeActual?.txt ?? ''}
+                      </span>
                     </div>
+                    <p className="mt-0.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-xs text-muted">
+                      <span>
+                        DNI <strong className="font-mono font-medium text-bone">{seleccionado.dni}</strong>
+                      </span>
+                      {seleccionado.telefono ? (
+                        <span>
+                          Tel{' '}
+                          <strong className="font-mono font-medium tabular-nums text-bone">
+                            {seleccionado.telefono}
+                          </strong>
+                        </span>
+                      ) : (
+                        <span className="text-warn/90">Sin teléfono</span>
+                      )}
+                    </p>
                   </div>
 
-                  {/* 2. Barra única de acciones del socio */}
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  {/* 2. Botones centrados y equilibrados */}
+                  <div className="flex flex-wrap items-center justify-center gap-2">
                     <button
                       type="button"
                       onClick={() => setModoCobro('renovar')}
-                      className="btn btn-primary !min-h-8 !px-3 text-xs"
+                      className="btn btn-primary !min-h-8 !px-3.5 text-xs"
                     >
                       <RefreshCw size={14} strokeWidth={1.75} />
                       {seleccionado.membresia_id ? 'Renovar' : 'Asignar plan'}
@@ -819,7 +807,7 @@ export default function SociosPage() {
                       <button
                         type="button"
                         onClick={() => setModoCobro('abonar')}
-                        className="btn btn-secondary !min-h-8 !px-2.5 !border-warn/55 !bg-warn/15 !text-warn hover:!bg-warn/25 text-xs font-semibold tabular-nums"
+                        className="btn btn-secondary !min-h-8 !px-3 !border-warn/55 !bg-warn/15 !text-warn hover:!bg-warn/25 text-xs font-semibold tabular-nums"
                       >
                         <CircleDollarSign size={14} strokeWidth={1.75} />
                         Cobrar {soles(seleccionado.saldo_pendiente)}
@@ -829,7 +817,7 @@ export default function SociosPage() {
                     <button
                       type="button"
                       onClick={() => setModalSocio('editar')}
-                      className={`btn !min-h-8 !px-2.5 text-xs ${
+                      className={`btn !min-h-8 !px-3 text-xs ${
                         datosPendientes?.incompleto
                           ? '!border !border-warn/70 !bg-warn/15 !text-warn font-semibold hover:!bg-warn/25'
                           : 'btn-secondary !border-sky-400/40 !bg-sky-500/12 !text-sky-300 hover:!bg-sky-500/20'
@@ -846,7 +834,7 @@ export default function SociosPage() {
                     <button
                       type="button"
                       onClick={() => void abrirModalBaja(seleccionado)}
-                      className="btn btn-secondary ml-auto !min-h-8 !px-2.5 !border-bad/35 !bg-bad/10 !text-bad hover:!bg-bad/20 text-xs"
+                      className="btn btn-secondary !min-h-8 !px-3 !border-bad/35 !bg-bad/10 !text-bad hover:!bg-bad/20 text-xs"
                       title="Eliminar si no tiene historial o dar de baja del padrón"
                     >
                       <UserX size={13} strokeWidth={1.75} />
@@ -854,17 +842,9 @@ export default function SociosPage() {
                     </button>
                   </div>
 
-                  {/* 3. Tarjeta de membresía actual + acceso directo a Editar plan / fechas */}
+                  {/* 3. Membresía actual limpia + acceso directo a Editar plan / fechas */}
                   {seleccionado.membresia_id && seleccionado.fecha_inicio && seleccionado.fecha_fin ? (
-                    <div
-                      className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 ${
-                        seleccionado.semaforo === 'ROJO'
-                          ? 'border-bad/45 bg-bad/10'
-                          : seleccionado.semaforo === 'AMBAR'
-                          ? 'border-warn/45 bg-warn/10'
-                          : 'border-ok/35 bg-ok/10'
-                      }`}
-                    >
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line/80 bg-surface-2/50 px-3.5 py-2.5">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="truncate text-sm font-semibold text-bone">
@@ -874,10 +854,10 @@ export default function SociosPage() {
                             <span
                               className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
                                 seleccionado.semaforo === 'ROJO'
-                                  ? 'bg-bad/20 text-bad'
+                                  ? 'bg-bad/15 text-bad'
                                   : seleccionado.semaforo === 'AMBAR'
-                                  ? 'bg-warn/20 text-warn'
-                                  : 'bg-ok/20 text-ok'
+                                  ? 'bg-warn/15 text-warn'
+                                  : 'bg-ok/15 text-ok'
                               }`}
                             >
                               {seleccionado.dias_restantes < 0
@@ -887,11 +867,7 @@ export default function SociosPage() {
                           )}
                         </div>
                         <p className="mt-0.5 font-mono text-xs text-muted tabular-nums">
-                          Inicio{' '}
-                          <strong className="font-medium text-bone">
-                            {formatearFechaDMY(seleccionado.fecha_inicio)}
-                          </strong>{' '}
-                          → Vence{' '}
+                          {formatearFechaDMY(seleccionado.fecha_inicio)} →{' '}
                           <strong className="font-medium text-bone">
                             {formatearFechaDMY(seleccionado.fecha_fin)}
                           </strong>
@@ -906,14 +882,14 @@ export default function SociosPage() {
                             inicial: membresiaActualHistorial,
                           })
                         }
-                        className="btn btn-secondary shrink-0 !min-h-8 !px-2.5 text-xs hover:!border-brand/60 hover:!text-brand"
+                        className="btn btn-secondary shrink-0 !min-h-8 !px-3 text-xs hover:!border-brand/60 hover:!text-brand"
                       >
                         <Edit3 size={13} strokeWidth={1.75} />
                         Editar plan / fechas
                       </button>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between rounded-lg border border-line/80 bg-surface-2/60 px-3 py-2 text-xs text-muted">
+                    <div className="flex items-center justify-between rounded-lg border border-line/80 bg-surface-2/50 px-3.5 py-2.5 text-xs text-muted">
                       <span>Sin membresía registrada actualmente.</span>
                       <button
                         type="button"
@@ -925,42 +901,33 @@ export default function SociosPage() {
                     </div>
                   )}
 
-                  {/* 4. Alertas compactas en 1 línea */}
+                  {/* 4. Avisos discretos sin sobrecargar ni duplicar botones */}
                   {(datosPendientes?.incompleto ||
                     seleccionado.saldo_pendiente > 0 ||
                     estaInactivo) && (
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       {datosPendientes?.incompleto && (
-                        <div className="flex items-center justify-between gap-2 rounded-md border-l-4 border-warn bg-warn/10 px-2.5 py-1.5 text-xs">
-                          <span className="flex min-w-0 items-center gap-1.5 truncate text-bone">
-                            <AlertTriangle size={13} strokeWidth={2} className="shrink-0 text-warn" />
-                            <span className="truncate">
-                              Falta:{' '}
-                              {[
-                                datosPendientes.dniProvisional ? 'DNI real' : null,
-                                datosPendientes.nombrePendiente ? 'nombre/apellido' : null,
-                                datosPendientes.sinTelefono ? 'teléfono' : null,
-                              ]
-                                .filter(Boolean)
-                                .join(', ')}
-                            </span>
+                        <p className="flex items-center justify-center gap-1.5 rounded-md bg-warn/8 px-2.5 py-1 text-center text-[11px] text-warn/90">
+                          <AlertTriangle size={12} strokeWidth={2} className="shrink-0" />
+                          <span>
+                            Falta:{' '}
+                            {[
+                              datosPendientes.dniProvisional ? 'DNI real' : null,
+                              datosPendientes.nombrePendiente ? 'nombre/apellido' : null,
+                              datosPendientes.sinTelefono ? 'teléfono' : null,
+                            ]
+                              .filter(Boolean)
+                              .join(', ')}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => setModalSocio('editar')}
-                            className="shrink-0 font-semibold text-warn hover:underline"
-                          >
-                            Completar
-                          </button>
-                        </div>
+                        </p>
                       )}
 
                       {seleccionado.saldo_pendiente > 0 && (
-                        <div className="flex items-center justify-between gap-2 rounded-md border-l-4 border-bad bg-bad/10 px-2.5 py-1.5 text-xs">
+                        <div className="flex items-center justify-between gap-2 rounded-md bg-bad/8 px-2.5 py-1 text-[11px]">
                           <span className="flex min-w-0 items-center gap-1.5 truncate text-bone">
-                            <AlertTriangle size={13} strokeWidth={2} className="shrink-0 text-bad" />
+                            <AlertTriangle size={12} strokeWidth={2} className="shrink-0 text-bad" />
                             <span className="truncate">
-                              Debe <strong className="text-bad">{soles(seleccionado.saldo_pendiente)}</strong>
+                              Saldo pendiente: <strong className="text-bad">{soles(seleccionado.saldo_pendiente)}</strong>
                               {diasAtraso > 0 ? ` · hace ${diasAtraso}d` : ''}
                             </span>
                           </span>
@@ -975,7 +942,7 @@ export default function SociosPage() {
                               rel="noreferrer"
                               className="inline-flex shrink-0 items-center gap-1 font-semibold text-ok hover:underline"
                             >
-                              <MessageCircle size={13} />
+                              <MessageCircle size={12} />
                               WhatsApp
                             </a>
                           )}
@@ -983,9 +950,9 @@ export default function SociosPage() {
                       )}
 
                       {estaInactivo && (
-                        <div className="flex items-center justify-between gap-2 rounded-md border-l-4 border-warn bg-warn/10 px-2.5 py-1.5 text-xs">
+                        <div className="flex items-center justify-between gap-2 rounded-md bg-warn/8 px-2.5 py-1 text-[11px]">
                           <span className="flex min-w-0 items-center gap-1.5 truncate text-bone">
-                            <Clock size={13} strokeWidth={2} className="shrink-0 text-warn" />
+                            <Clock size={12} strokeWidth={2} className="shrink-0 text-warn" />
                             <span className="truncate">
                               Sin venir {diasSinVenir}d (
                               {ultimaAsis
@@ -1005,7 +972,7 @@ export default function SociosPage() {
                               rel="noreferrer"
                               className="inline-flex shrink-0 items-center gap-1 font-semibold text-ok hover:underline"
                             >
-                              <MessageCircle size={13} />
+                              <MessageCircle size={12} />
                               WhatsApp
                             </a>
                           )}
@@ -1015,15 +982,15 @@ export default function SociosPage() {
                   )}
                 </div>
 
-                {/* Sub-pestañas para mantener el panel limpio y sin scroll largo */}
-                <div className="flex shrink-0 items-center gap-1 border-b border-line/70 pt-2">
+                {/* Sub-pestañas centradas en barra limpia */}
+                <div className="grid shrink-0 grid-cols-2 gap-1 rounded-lg bg-surface-2/70 p-1">
                   <button
                     type="button"
                     onClick={() => setTabDetalle('asistencia')}
-                    className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors ${
+                    className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold transition-colors ${
                       tabDetalle === 'asistencia'
-                        ? 'border-brand text-brand'
-                        : 'border-transparent text-muted hover:text-bone'
+                        ? 'bg-surface text-brand shadow-sm ring-1 ring-line/80'
+                        : 'text-muted hover:text-bone'
                     }`}
                   >
                     <CalendarDays size={14} strokeWidth={1.75} />
@@ -1032,10 +999,10 @@ export default function SociosPage() {
                   <button
                     type="button"
                     onClick={() => setTabDetalle('membresias')}
-                    className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors ${
+                    className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold transition-colors ${
                       tabDetalle === 'membresias'
-                        ? 'border-brand text-brand'
-                        : 'border-transparent text-muted hover:text-bone'
+                        ? 'bg-surface text-brand shadow-sm ring-1 ring-line/80'
+                        : 'text-muted hover:text-bone'
                     }`}
                   >
                     <RefreshCw size={13} strokeWidth={1.75} />
@@ -1049,6 +1016,7 @@ export default function SociosPage() {
                     <WeeklyAttendanceCalendar
                       asistencias={asistenciasSocio}
                       planNombre={seleccionado.plan}
+                      compact
                     />
                   ) : (
                     <div className="space-y-2.5">
