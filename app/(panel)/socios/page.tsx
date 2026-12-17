@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import {
   AlertTriangle,
   Ban,
+  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -96,7 +97,10 @@ export default function SociosPage() {
   // Modales
   const [modalSocio, setModalSocio] = useState<'nuevo' | 'editar' | null>(null);
   const [modoCobro, setModoCobro] = useState<ModoCobro | null>(null);
-  const [membresiaEditar, setMembresiaEditar] = useState<MembresiaEstado | null>(null);
+  const [membresiaEditar, setMembresiaEditar] = useState<{
+    id: string;
+    inicial: MembresiaEstado | null;
+  } | null>(null);
   const [modalImportar, setModalImportar] = useState(false);
 
   // Acción sobre una membresía (anular — solo admin)
@@ -104,6 +108,7 @@ export default function SociosPage() {
   const [motivoAnular, setMotivoAnular] = useState('');
   const [procesandoAccion, setProcesandoAccion] = useState(false);
   const [verTodoHistorial, setVerTodoHistorial] = useState(false);
+  const [tabDetalle, setTabDetalle] = useState<'asistencia' | 'membresias'>('asistencia');
 
   // Acción híbrida para dar de baja / eliminar socio (staff)
   const [socioBaja, setSocioBaja] = useState<SocioEstado | null>(null);
@@ -188,6 +193,7 @@ export default function SociosPage() {
     setSeleccionado(socio);
     setAnulandoId(null);
     setVerTodoHistorial(false);
+    setTabDetalle('asistencia');
     setCargandoHistorial(true);
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       requestAnimationFrame(() => {
@@ -380,172 +386,192 @@ export default function SociosPage() {
   const pctPorVencer = resumenPadron ? Math.round((resumenPadron.porVencer / totalPadron) * 100) : 0;
   const pctVencidos = resumenPadron ? Math.max(0, 100 - pctActivos - pctPorVencer) : 0;
   const datosPendientes = seleccionado ? estadoDatosSocio(seleccionado) : null;
+  const membresiaActualHistorial = seleccionado?.membresia_id
+    ? historial.find((m) => m.membresia_id === seleccionado.membresia_id) ?? null
+    : null;
+  const badgeActual = seleccionado ? BADGE_SEMAFORO[seleccionado.semaforo] : null;
+  const hoyActual = hoyLima();
+  const diasAtraso =
+    seleccionado && seleccionado.saldo_pendiente > 0 && seleccionado.fecha_inicio
+      ? Math.max(
+          0,
+          Math.floor(
+            (new Date(hoyActual).getTime() - new Date(seleccionado.fecha_inicio).getTime()) /
+              (1000 * 60 * 60 * 24)
+          )
+        )
+      : 0;
+  const ultimaAsis = asistenciasSocio.length > 0 ? asistenciasSocio[0].fecha : null;
+  const fechaRefAsis = ultimaAsis ?? seleccionado?.fecha_inicio ?? null;
+  const diasSinVenir =
+    seleccionado && seleccionado.semaforo !== 'ROJO' && fechaRefAsis
+      ? Math.max(
+          0,
+          Math.floor(
+            (new Date(hoyActual).getTime() - new Date(fechaRefAsis).getTime()) /
+              (1000 * 60 * 60 * 24)
+          )
+        )
+      : 0;
+  const estaInactivo = Boolean(seleccionado && seleccionado.semaforo !== 'ROJO' && diasSinVenir >= 7);
 
   return (
-    <div className="panel-fade-in space-y-6">
-      {/* Cabecera */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line/70 pb-5">
+    <div className="panel-fade-in flex flex-col gap-3 lg:h-[calc(100vh-3.75rem)] lg:overflow-hidden">
+      {/* Cabecera compacta */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-muted">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted">
             Padrón de socios y membresías
           </p>
-          <h1 className="mt-0.5 font-display text-4xl tracking-wide sm:text-5xl">SOCIOS</h1>
+          <h1 className="font-display text-3xl tracking-wide sm:text-4xl">SOCIOS</h1>
         </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-2.5">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <button
             type="button"
             onClick={() => setModalImportar(true)}
-            className="btn btn-ghost flex-1 !min-h-10 text-xs sm:flex-initial sm:text-sm"
+            className="btn btn-ghost flex-1 !min-h-9 !px-3 text-xs sm:flex-initial"
           >
-            <Upload size={15} strokeWidth={1.75} />
+            <Upload size={14} strokeWidth={1.75} />
             Importar Excel
           </button>
           <button
             type="button"
             disabled={exportando}
             onClick={exportarExcelSocios}
-            className="btn btn-ghost flex-1 !min-h-10 text-xs sm:flex-initial sm:text-sm"
+            className="btn btn-ghost flex-1 !min-h-9 !px-3 text-xs sm:flex-initial"
           >
             {exportando ? (
-              <Loader2 size={15} strokeWidth={1.75} className="animate-spin" />
+              <Loader2 size={14} strokeWidth={1.75} className="animate-spin" />
             ) : (
-              <Download size={15} strokeWidth={1.75} />
+              <Download size={14} strokeWidth={1.75} />
             )}
             Exportar Excel
           </button>
           <button
             type="button"
             onClick={() => setModalSocio('nuevo')}
-            className="btn btn-primary w-full !min-h-10 sm:w-auto"
+            className="btn btn-primary w-full !min-h-9 !px-3.5 text-xs sm:w-auto sm:text-sm"
           >
-            <UserPlus size={16} strokeWidth={1.75} />
+            <UserPlus size={15} strokeWidth={1.75} />
             Nuevo socio
           </button>
         </div>
       </div>
 
-      {/* Cinta de KPIs interactivos + Barra de distribución del padrón */}
+      {/* Cinta compacta de KPIs interactivos + barra integrada */}
       {resumenPadron && (
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div className="shrink-0 space-y-1.5">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             <button
               type="button"
               onClick={() => cambiarFiltro('todos')}
-              className={`panel-card panel-card-interactive p-3.5 text-left ${
+              className={`panel-card panel-card-interactive flex items-center justify-between px-3 py-2 text-left ${
                 filtro === 'todos' ? '!border-brand ring-1 ring-brand/30' : ''
               }`}
             >
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                Total padrón
-              </span>
-              <p className="mt-1 font-mono text-2xl font-bold text-bone tabular-nums">
+              <div>
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  Total
+                </span>
+                <span className="text-[11px] text-muted">Padrón</span>
+              </div>
+              <p className="font-mono text-xl font-bold text-bone tabular-nums">
                 {resumenPadron.total}
               </p>
-              <span className="text-[11px] text-muted">100% registrados</span>
             </button>
 
             <button
               type="button"
               onClick={() => cambiarFiltro('activos')}
-              className={`panel-card panel-card-interactive p-3.5 text-left ${
+              className={`panel-card panel-card-interactive flex items-center justify-between px-3 py-2 text-left ${
                 filtro === 'activos' ? '!border-ok ring-1 ring-ok/30' : ''
               }`}
             >
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ok">
-                <span className="h-2 w-2 rounded-full bg-ok" /> Activos
-              </span>
-              <p className="mt-1 font-mono text-2xl font-bold text-ok tabular-nums">
+              <div>
+                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-ok">
+                  <span className="h-1.5 w-1.5 rounded-full bg-ok" /> Activos
+                </span>
+                <span className="text-[11px] text-muted">{pctActivos}% del total</span>
+              </div>
+              <p className="font-mono text-xl font-bold text-ok tabular-nums">
                 {resumenPadron.activos}
               </p>
-              <span className="text-[11px] text-muted">{pctActivos}% del total</span>
             </button>
 
             <button
               type="button"
               onClick={() => cambiarFiltro('por_vencer')}
-              className={`panel-card panel-card-interactive p-3.5 text-left ${
+              className={`panel-card panel-card-interactive flex items-center justify-between px-3 py-2 text-left ${
                 filtro === 'por_vencer' ? '!border-warn ring-1 ring-warn/30' : ''
               }`}
             >
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-warn">
-                <span className="h-2 w-2 rounded-full bg-warn" /> Por vencer (≤3d)
-              </span>
-              <p className="mt-1 font-mono text-2xl font-bold text-warn tabular-nums">
+              <div>
+                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-warn">
+                  <span className="h-1.5 w-1.5 rounded-full bg-warn" /> Por vencer
+                </span>
+                <span className="text-[11px] text-muted">≤ 3 días</span>
+              </div>
+              <p className="font-mono text-xl font-bold text-warn tabular-nums">
                 {resumenPadron.porVencer}
               </p>
-              <span className="text-[11px] text-muted">Renovación próxima</span>
             </button>
 
             <button
               type="button"
               onClick={() => cambiarFiltro('vencidos')}
-              className={`panel-card panel-card-interactive p-3.5 text-left ${
+              className={`panel-card panel-card-interactive flex items-center justify-between px-3 py-2 text-left ${
                 filtro === 'vencidos' ? '!border-bad ring-1 ring-bad/30' : ''
               }`}
             >
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-bad">
-                <span className="h-2 w-2 rounded-full bg-bad" /> Vencidos
-              </span>
-              <p className="mt-1 font-mono text-2xl font-bold text-bad tabular-nums">
+              <div>
+                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-bad">
+                  <span className="h-1.5 w-1.5 rounded-full bg-bad" /> Vencidos
+                </span>
+                <span className="text-[11px] text-muted">{pctVencidos}% padrón</span>
+              </div>
+              <p className="font-mono text-xl font-bold text-bad tabular-nums">
                 {resumenPadron.vencidos}
               </p>
-              <span className="text-[11px] text-muted">{pctVencidos}% por recuperar</span>
             </button>
 
             <button
               type="button"
               onClick={() => cambiarFiltro('morosos')}
-              className={`panel-card panel-card-interactive col-span-2 p-3.5 text-left sm:col-span-1 ${
+              className={`panel-card panel-card-interactive col-span-2 flex items-center justify-between px-3 py-2 text-left sm:col-span-1 ${
                 filtro === 'morosos' ? '!border-bad ring-1 ring-bad/40' : ''
               }`}
             >
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-bad">
-                <span className="h-2 w-2 rounded-full bg-bad" /> Saldos pendientes ({resumenPadron.morosos})
-              </span>
-              <p className="mt-1 font-mono text-xl font-bold text-bad tabular-nums">
+              <div>
+                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-bad">
+                  <span className="h-1.5 w-1.5 rounded-full bg-bad" /> Deudas ({resumenPadron.morosos})
+                </span>
+                <span className="text-[11px] text-muted">Por cobrar</span>
+              </div>
+              <p className="font-mono text-base font-bold text-bad tabular-nums">
                 {soles(resumenPadron.deudaTotal)}
               </p>
-              <span className="text-[11px] text-muted">Saldo por cobrar</span>
             </button>
           </div>
 
-          {/* Barra gráfica de salud del padrón */}
-          <div className="panel-card flex items-center gap-3 px-4 py-2.5">
-            <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Distribución:
-            </span>
-            <div className="flex h-2 flex-1 overflow-hidden rounded-full bg-surface-2">
-              {pctActivos > 0 && (
-                <div
-                  className="bar-fill h-full bg-ok"
-                  style={{ width: `${pctActivos}%` }}
-                  title={`Activos: ${pctActivos}%`}
-                />
-              )}
-              {pctPorVencer > 0 && (
-                <div
-                  className="bar-fill h-full bg-warn"
-                  style={{ width: `${pctPorVencer}%` }}
-                  title={`Por vencer: ${pctPorVencer}%`}
-                />
-              )}
-              {pctVencidos > 0 && (
-                <div
-                  className="bar-fill h-full bg-bad"
-                  style={{ width: `${pctVencidos}%` }}
-                  title={`Vencidos: ${pctVencidos}%`}
-                />
-              )}
-            </div>
-            <span className="hidden shrink-0 font-mono text-[11px] text-muted sm:inline">
-              {pctActivos}% activos
-            </span>
+          <div
+            className="flex h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
+            title={`Activos ${pctActivos}% · Por vencer ${pctPorVencer}% · Vencidos ${pctVencidos}%`}
+          >
+            {pctActivos > 0 && (
+              <div className="bar-fill h-full bg-ok" style={{ width: `${pctActivos}%` }} />
+            )}
+            {pctPorVencer > 0 && (
+              <div className="bar-fill h-full bg-warn" style={{ width: `${pctPorVencer}%` }} />
+            )}
+            {pctVencidos > 0 && (
+              <div className="bar-fill h-full bg-bad" style={{ width: `${pctVencidos}%` }} />
+            )}
           </div>
         </div>
       )}
 
-      {/* Buscador + indicador único del filtro activo (las tarjetas de arriba ya filtran) */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Buscador + indicador único del filtro activo */}
+      <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="w-full sm:max-w-md">
           <SearchBar
             key={searchReset}
@@ -571,18 +597,18 @@ export default function SociosPage() {
               </button>
             </>
           ) : (
-            <span>Toca una tarjeta de arriba para filtrar el listado</span>
+            <span className="hidden sm:inline">Toca una tarjeta de arriba para filtrar el listado</span>
           )}
         </div>
       </div>
 
       <ToastBanner aviso={aviso} onClose={() => setAviso(null)} />
 
-      {/* Grilla: Listado a la izquierda + Ficha del socio a la derecha */}
-      <div className="grid items-start gap-6 lg:grid-cols-[1.25fr_1fr]">
+      {/* Grilla fija en escritorio: Listado a la izquierda + Ficha del socio a la derecha */}
+      <div className="grid min-h-0 flex-1 items-stretch gap-4 lg:grid-cols-[1.15fr_1fr]">
         {/* Columna izquierda: Tabla de socios */}
-        <section aria-label="Listado de socios" className="space-y-3">
-          <div className="panel-card max-h-[460px] overflow-auto lg:max-h-[calc(100vh-23rem)]">
+        <section aria-label="Listado de socios" className="flex min-h-0 flex-col gap-2">
+          <div className="panel-card max-h-[460px] flex-1 min-h-0 overflow-auto lg:max-h-none">
             <table className="w-full border-collapse text-left text-sm">
               <thead className="sticky top-0 z-10 border-b border-line bg-surface-2 text-xs font-semibold uppercase tracking-wider text-muted">
                 <tr>
@@ -722,17 +748,17 @@ export default function SociosPage() {
         <section
           ref={detalleRef}
           aria-label="Detalle del socio"
-          className={`panel-card p-5 lg:sticky lg:top-6 lg:max-h-[calc(100vh-20rem)] lg:overflow-y-auto ${
-            !seleccionado ? 'hidden lg:block' : ''
+          className={`panel-card flex min-h-0 flex-col overflow-hidden p-4 ${
+            !seleccionado ? 'hidden lg:flex' : ''
           }`}
         >
           {!seleccionado ? (
-            <div className="flex flex-col items-center py-10 text-center">
+            <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
               <Users size={32} strokeWidth={1.5} className="text-muted" />
               <p className="mt-3 text-sm font-medium text-bone">Ningún socio seleccionado</p>
               <p className="mt-1 max-w-xs text-xs text-muted">
-                Elige un socio de la tabla para ver su ficha, calendario semanal y membresía, o
-                inscribe uno nuevo.
+                Elige un socio de la tabla para ver su ficha, editar su plan/fechas o revisar
+                asistencias y membresías.
               </p>
               <button
                 type="button"
@@ -744,426 +770,441 @@ export default function SociosPage() {
               </button>
             </div>
           ) : (
-            <div className="space-y-6">
-              {/* 1. Acción principal arriba */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-4">
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setModoCobro('renovar')}
-                    className="btn btn-primary"
-                  >
-                    <RefreshCw size={16} strokeWidth={1.5} />
-                    {seleccionado.membresia_id ? 'Renovar membresía' : 'Asignar plan'}
-                  </button>
-                  {seleccionado.saldo_pendiente > 0 && (
+            <div className="flex min-h-0 flex-1 flex-col">
+                {/* Bloque superior fijo: Identidad + Acciones + Plan actual editable sin scroll */}
+                <div className="shrink-0 space-y-2.5 border-b border-line/70 pb-3">
+                  {/* 1. Identidad + estado */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="truncate font-display text-xl tracking-wide text-bone">
+                          {formatearNombreSocio(seleccionado)}
+                        </h2>
+                        <span
+                          className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${badgeActual?.cls ?? ''}`}
+                        >
+                          {badgeActual?.txt ?? ''}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
+                        <span>
+                          DNI <strong className="font-mono font-medium text-bone">{seleccionado.dni}</strong>
+                        </span>
+                        {seleccionado.telefono ? (
+                          <span>
+                            Tel{' '}
+                            <strong className="font-mono font-medium tabular-nums text-bone">
+                              {seleccionado.telefono}
+                            </strong>
+                          </span>
+                        ) : (
+                          <span className="text-warn/90">Sin teléfono</span>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* 2. Barra única de acciones del socio */}
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setModoCobro('abonar')}
-                      className="btn btn-secondary !border-warn/55 !bg-warn/15 !text-warn hover:!bg-warn/25 font-semibold tabular-nums"
+                      onClick={() => setModoCobro('renovar')}
+                      className="btn btn-primary !min-h-8 !px-3 text-xs"
                     >
-                      <CircleDollarSign size={16} strokeWidth={1.75} />
-                      Cobrar deuda ({soles(seleccionado.saldo_pendiente)})
+                      <RefreshCw size={14} strokeWidth={1.75} />
+                      {seleccionado.membresia_id ? 'Renovar' : 'Asignar plan'}
                     </button>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setModalSocio('editar')}
-                    className={`btn !min-h-9 !px-3 text-xs ${
-                      datosPendientes?.incompleto
-                        ? '!border !border-warn/70 !bg-warn/15 !text-warn font-semibold hover:!bg-warn/25'
-                        : datosPendientes?.sinTelefono
-                        ? '!border !border-warn/50 !bg-warn/10 !text-warn font-medium hover:!bg-warn/20'
-                        : 'btn-secondary !border-sky-400/40 !bg-sky-500/12 !text-sky-300 hover:!bg-sky-500/20'
-                    }`}
-                    title="Editar datos del socio"
-                  >
-                    <Edit3 size={14} strokeWidth={1.75} />
-                    {datosPendientes?.incompleto
-                      ? 'Completar datos'
-                      : datosPendientes?.sinTelefono
-                      ? 'Agregar teléfono'
-                      : 'Editar datos'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => void abrirModalBaja(seleccionado)}
-                    className="btn btn-secondary !min-h-9 !px-3 !border-bad/35 !bg-bad/10 !text-bad hover:!bg-bad/20 text-xs"
-                    title="Eliminar si no tiene historial o dar de baja del padrón"
-                  >
-                    <UserX size={14} strokeWidth={1.75} />
-                    Dar de baja
-                  </button>
-                </div>
-              </div>
-
-              {/* 2. Datos del socio */}
-              <div>
-                <h2 className="section-title text-xl">
-                  {formatearNombreSocio(seleccionado)}
-                </h2>
-                <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted">
-                  <div>
-                    <dt className="inline">DNI: </dt>
-                    <dd className="inline font-mono text-bone">{seleccionado.dni}</dd>
-                  </div>
-                  {seleccionado.telefono && (
-                    <div>
-                      <dt className="inline">Celular / WhatsApp: </dt>
-                      <dd className="inline tabular-nums text-bone">{seleccionado.telefono}</dd>
-                    </div>
-                  )}
-                </dl>
-
-                {seleccionado.fecha_inicio && seleccionado.fecha_fin && (
-                  <div className="mt-3 grid grid-cols-2 gap-2.5">
-                    <div className="rounded-md border border-line/80 bg-surface-2/60 px-3 py-2">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
-                        Inicio
-                      </p>
-                      <p className="mt-0.5 font-mono text-sm font-bold text-bone tabular-nums">
-                        {formatearFechaDMY(seleccionado.fecha_inicio)}
-                      </p>
-                    </div>
-
-                    <div
-                      className={`rounded-md border px-3 py-2 ${
-                        seleccionado.semaforo === 'ROJO'
-                          ? 'border-bad/50 bg-bad/10'
-                          : seleccionado.semaforo === 'AMBAR'
-                          ? 'border-warn/50 bg-warn/10'
-                          : 'border-ok/40 bg-ok/10'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <p
-                          className={`text-[10px] font-semibold uppercase tracking-wider ${
-                            seleccionado.semaforo === 'ROJO'
-                              ? 'text-bad'
-                              : seleccionado.semaforo === 'AMBAR'
-                              ? 'text-warn'
-                              : 'text-ok'
-                          }`}
-                        >
-                          {seleccionado.dias_restantes !== null && seleccionado.dias_restantes < 0
-                            ? 'Venció el'
-                            : 'Vence el'}
-                        </p>
-                        {seleccionado.dias_restantes !== null && (
-                          <span
-                            className={`rounded px-1.5 py-0.2 font-mono text-[10px] font-bold tabular-nums ${
-                              seleccionado.semaforo === 'ROJO'
-                                ? 'bg-bad/20 text-bad'
-                                : seleccionado.semaforo === 'AMBAR'
-                                ? 'bg-warn/20 text-warn'
-                                : 'bg-ok/20 text-ok'
-                            }`}
-                          >
-                            {seleccionado.dias_restantes < 0
-                              ? `Hace ${Math.abs(seleccionado.dias_restantes)}d`
-                              : `${seleccionado.dias_restantes}d`}
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 font-mono text-sm font-bold text-bone tabular-nums">
-                        {formatearFechaDMY(seleccionado.fecha_fin)}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Alerta de Moroso / Deuda y Alerta de Inactividad */}
-              {(() => {
-                const hoy = hoyLima();
-                const diasAtraso =
-                  seleccionado.saldo_pendiente > 0 && seleccionado.fecha_inicio
-                    ? Math.max(
-                        0,
-                        Math.floor(
-                          (new Date(hoy).getTime() - new Date(seleccionado.fecha_inicio).getTime()) /
-                            (1000 * 60 * 60 * 24)
-                        )
-                      )
-                    : 0;
-
-                const ultimaAsis = asistenciasSocio.length > 0 ? asistenciasSocio[0].fecha : null;
-                const fechaRef = ultimaAsis ?? seleccionado.fecha_inicio;
-                const diasSinVenir =
-                  seleccionado.semaforo !== 'ROJO' && fechaRef
-                    ? Math.max(
-                        0,
-                        Math.floor(
-                          (new Date(hoy).getTime() - new Date(fechaRef).getTime()) /
-                            (1000 * 60 * 60 * 24)
-                        )
-                      )
-                    : 0;
-                const estaInactivo = seleccionado.semaforo !== 'ROJO' && diasSinVenir >= 7;
-
-                return (
-                  <div className="space-y-3">
-                    {datosPendientes?.incompleto && (
-                      <div className="flex flex-col items-start justify-between gap-2.5 rounded-md border-l-4 border-warn bg-warn/10 p-3.5 sm:flex-row sm:items-center">
-                        <div>
-                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-warn">
-                            <AlertTriangle size={15} strokeWidth={2} />
-                            Datos pendientes por completar
-                          </span>
-                          <p className="mt-0.5 text-xs text-bone">
-                            Falta:{' '}
-                            {[
-                              datosPendientes.dniProvisional ? 'DNI real' : null,
-                              datosPendientes.nombrePendiente ? 'nombre o apellido completo' : null,
-                              datosPendientes.sinTelefono ? 'teléfono' : null,
-                            ]
-                              .filter(Boolean)
-                              .join(', ')}
-                            .
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setModalSocio('editar')}
-                          className="btn btn-primary shrink-0 !min-h-8 !px-3 text-xs"
-                        >
-                          <Edit3 size={13} strokeWidth={1.75} />
-                          Completar datos
-                        </button>
-                      </div>
-                    )}
 
                     {seleccionado.saldo_pendiente > 0 && (
-                      <div className="flex flex-col items-start justify-between gap-3 rounded-md border-l-4 border-bad bg-bad/10 p-3.5 sm:flex-row sm:items-center">
-                        <div>
-                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-bad">
-                            <AlertTriangle size={15} strokeWidth={2} />
-                            Saldo pendiente · {diasAtraso > 0 ? `${diasAtraso} días desde el inicio` : 'Por cobrar'}
-                          </span>
-                          <p className="mt-0.5 text-xs text-bone">
-                            Tiene un saldo pendiente de{' '}
-                            <strong className="font-semibold text-bad">{soles(seleccionado.saldo_pendiente)}</strong>{' '}
-                            por el plan {seleccionado.plan}.
-                          </p>
-                        </div>
-                        {seleccionado.telefono && (
-                          <a
-                            href={`https://wa.me/51${seleccionado.telefono.replace(/\D/g, '')}?text=${encodeURIComponent(
-                              `Hola ${seleccionado.nombres}, te saludamos de Zentra Fitness. Te recordamos cordialmente que mantienes un saldo pendiente de ${soles(
-                                seleccionado.saldo_pendiente
-                              )} de tu membresía. Puedes cancelarlo en tu próximo ingreso o vía Yape/Plin. ¡Muchas gracias!`
-                            )}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="btn btn-secondary shrink-0 !min-h-8 !px-2.5 text-xs text-ok hover:text-ok"
-                            title="Enviar recordatorio por WhatsApp"
-                          >
-                            <MessageCircle size={14} />
-                            Recordar por WhatsApp
-                          </a>
-                        )}
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setModoCobro('abonar')}
+                        className="btn btn-secondary !min-h-8 !px-2.5 !border-warn/55 !bg-warn/15 !text-warn hover:!bg-warn/25 text-xs font-semibold tabular-nums"
+                      >
+                        <CircleDollarSign size={14} strokeWidth={1.75} />
+                        Cobrar {soles(seleccionado.saldo_pendiente)}
+                      </button>
                     )}
 
-                    {estaInactivo && (
-                      <div className="flex flex-col items-start justify-between gap-3 rounded-md border-l-4 border-warn bg-warn/10 p-3.5 sm:flex-row sm:items-center">
-                        <div>
-                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-warn">
-                            <Clock size={15} strokeWidth={2} />
-                            Sin asistencias recientes · {diasSinVenir} días
-                          </span>
-                          <p className="mt-0.5 text-xs text-bone">
-                            {ultimaAsis
-                              ? `Última visita registrada: ${formatearFechaDMY(ultimaAsis)}.`
-                              : `Inició membresía el ${formatearFechaDMY(seleccionado.fecha_inicio)} y aún no registra asistencia.`}
-                          </p>
-                        </div>
-                        {seleccionado.telefono && (
-                          <a
-                            href={`https://wa.me/51${seleccionado.telefono.replace(/\D/g, '')}?text=${encodeURIComponent(
-                              `¡Hola ${seleccionado.nombres}! Te extrañamos en Zentra Fitness 💪 Notamos que llevas ${diasSinVenir} días sin venir a entrenar. Recuerda que tu membresía ${
-                                seleccionado.plan ? `(${seleccionado.plan})` : ''
-                              } sigue activa y la constancia es la clave para tus resultados. ¿Tienes algún horario disponible esta semana para retomar? ¡Te esperamos en la sala!`
-                            )}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="btn btn-secondary shrink-0 !min-h-8 !px-2.5 text-xs"
-                          >
-                            <MessageCircle size={14} className="text-ok" />
-                            Escribir por WhatsApp
-                          </a>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {/* 3. Calendario semanal de asistencias */}
-              <WeeklyAttendanceCalendar
-                asistencias={asistenciasSocio}
-                planNombre={seleccionado.plan}
-              />
-
-              {/* 4. Membresías registradas */}
-              <div className="space-y-3 border-t border-line/70 pt-5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-medium text-muted">
-                    Membresías registradas{historial.length > 0 ? ` (${historial.length})` : ''}
-                  </h3>
-                  {historial.length > 2 && (
                     <button
                       type="button"
-                      onClick={() => setVerTodoHistorial((v) => !v)}
-                      className="text-xs font-medium text-brand hover:underline"
+                      onClick={() => setModalSocio('editar')}
+                      className={`btn !min-h-8 !px-2.5 text-xs ${
+                        datosPendientes?.incompleto
+                          ? '!border !border-warn/70 !bg-warn/15 !text-warn font-semibold hover:!bg-warn/25'
+                          : 'btn-secondary !border-sky-400/40 !bg-sky-500/12 !text-sky-300 hover:!bg-sky-500/20'
+                      }`}
                     >
-                      {verTodoHistorial
-                        ? 'Ver menos'
-                        : `Ver todas (${historial.length})`}
+                      <Edit3 size={13} strokeWidth={1.75} />
+                      {datosPendientes?.incompleto
+                        ? 'Completar datos'
+                        : datosPendientes?.sinTelefono
+                        ? 'Agregar teléfono'
+                        : 'Editar datos'}
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void abrirModalBaja(seleccionado)}
+                      className="btn btn-secondary ml-auto !min-h-8 !px-2.5 !border-bad/35 !bg-bad/10 !text-bad hover:!bg-bad/20 text-xs"
+                      title="Eliminar si no tiene historial o dar de baja del padrón"
+                    >
+                      <UserX size={13} strokeWidth={1.75} />
+                      Dar de baja
+                    </button>
+                  </div>
+
+                  {/* 3. Tarjeta de membresía actual + acceso directo a Editar plan / fechas */}
+                  {seleccionado.membresia_id && seleccionado.fecha_inicio && seleccionado.fecha_fin ? (
+                    <div
+                      className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 ${
+                        seleccionado.semaforo === 'ROJO'
+                          ? 'border-bad/45 bg-bad/10'
+                          : seleccionado.semaforo === 'AMBAR'
+                          ? 'border-warn/45 bg-warn/10'
+                          : 'border-ok/35 bg-ok/10'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate text-sm font-semibold text-bone">
+                            {seleccionado.plan ?? 'Plan vigente'}
+                          </span>
+                          {seleccionado.dias_restantes !== null && (
+                            <span
+                              className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                                seleccionado.semaforo === 'ROJO'
+                                  ? 'bg-bad/20 text-bad'
+                                  : seleccionado.semaforo === 'AMBAR'
+                                  ? 'bg-warn/20 text-warn'
+                                  : 'bg-ok/20 text-ok'
+                              }`}
+                            >
+                              {seleccionado.dias_restantes < 0
+                                ? `Venció hace ${Math.abs(seleccionado.dias_restantes)}d`
+                                : `Quedan ${seleccionado.dias_restantes}d`}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 font-mono text-xs text-muted tabular-nums">
+                          Inicio{' '}
+                          <strong className="font-medium text-bone">
+                            {formatearFechaDMY(seleccionado.fecha_inicio)}
+                          </strong>{' '}
+                          → Vence{' '}
+                          <strong className="font-medium text-bone">
+                            {formatearFechaDMY(seleccionado.fecha_fin)}
+                          </strong>
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMembresiaEditar({
+                            id: seleccionado.membresia_id!,
+                            inicial: membresiaActualHistorial,
+                          })
+                        }
+                        className="btn btn-secondary shrink-0 !min-h-8 !px-2.5 text-xs hover:!border-brand/60 hover:!text-brand"
+                      >
+                        <Edit3 size={13} strokeWidth={1.75} />
+                        Editar plan / fechas
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between rounded-lg border border-line/80 bg-surface-2/60 px-3 py-2 text-xs text-muted">
+                      <span>Sin membresía registrada actualmente.</span>
+                      <button
+                        type="button"
+                        onClick={() => setModoCobro('renovar')}
+                        className="font-semibold text-brand hover:underline"
+                      >
+                        Asignar plan →
+                      </button>
+                    </div>
+                  )}
+
+                  {/* 4. Alertas compactas en 1 línea */}
+                  {(datosPendientes?.incompleto ||
+                    seleccionado.saldo_pendiente > 0 ||
+                    estaInactivo) && (
+                    <div className="space-y-1.5">
+                      {datosPendientes?.incompleto && (
+                        <div className="flex items-center justify-between gap-2 rounded-md border-l-4 border-warn bg-warn/10 px-2.5 py-1.5 text-xs">
+                          <span className="flex min-w-0 items-center gap-1.5 truncate text-bone">
+                            <AlertTriangle size={13} strokeWidth={2} className="shrink-0 text-warn" />
+                            <span className="truncate">
+                              Falta:{' '}
+                              {[
+                                datosPendientes.dniProvisional ? 'DNI real' : null,
+                                datosPendientes.nombrePendiente ? 'nombre/apellido' : null,
+                                datosPendientes.sinTelefono ? 'teléfono' : null,
+                              ]
+                                .filter(Boolean)
+                                .join(', ')}
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setModalSocio('editar')}
+                            className="shrink-0 font-semibold text-warn hover:underline"
+                          >
+                            Completar
+                          </button>
+                        </div>
+                      )}
+
+                      {seleccionado.saldo_pendiente > 0 && (
+                        <div className="flex items-center justify-between gap-2 rounded-md border-l-4 border-bad bg-bad/10 px-2.5 py-1.5 text-xs">
+                          <span className="flex min-w-0 items-center gap-1.5 truncate text-bone">
+                            <AlertTriangle size={13} strokeWidth={2} className="shrink-0 text-bad" />
+                            <span className="truncate">
+                              Debe <strong className="text-bad">{soles(seleccionado.saldo_pendiente)}</strong>
+                              {diasAtraso > 0 ? ` · hace ${diasAtraso}d` : ''}
+                            </span>
+                          </span>
+                          {seleccionado.telefono && (
+                            <a
+                              href={`https://wa.me/51${seleccionado.telefono.replace(/\D/g, '')}?text=${encodeURIComponent(
+                                `Hola ${seleccionado.nombres}, te saludamos de Zentra Fitness. Te recordamos cordialmente que mantienes un saldo pendiente de ${soles(
+                                  seleccionado.saldo_pendiente
+                                )} de tu membresía. Puedes cancelarlo en tu próximo ingreso o vía Yape/Plin. ¡Muchas gracias!`
+                              )}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex shrink-0 items-center gap-1 font-semibold text-ok hover:underline"
+                            >
+                              <MessageCircle size={13} />
+                              WhatsApp
+                            </a>
+                          )}
+                        </div>
+                      )}
+
+                      {estaInactivo && (
+                        <div className="flex items-center justify-between gap-2 rounded-md border-l-4 border-warn bg-warn/10 px-2.5 py-1.5 text-xs">
+                          <span className="flex min-w-0 items-center gap-1.5 truncate text-bone">
+                            <Clock size={13} strokeWidth={2} className="shrink-0 text-warn" />
+                            <span className="truncate">
+                              Sin venir {diasSinVenir}d (
+                              {ultimaAsis
+                                ? `última: ${formatearFechaDMY(ultimaAsis)}`
+                                : `inicio: ${formatearFechaDMY(seleccionado.fecha_inicio)}`}
+                              )
+                            </span>
+                          </span>
+                          {seleccionado.telefono && (
+                            <a
+                              href={`https://wa.me/51${seleccionado.telefono.replace(/\D/g, '')}?text=${encodeURIComponent(
+                                `¡Hola ${seleccionado.nombres}! Te extrañamos en Zentra Fitness 💪 Notamos que llevas ${diasSinVenir} días sin venir a entrenar. Recuerda que tu membresía ${
+                                  seleccionado.plan ? `(${seleccionado.plan})` : ''
+                                } sigue activa y la constancia es la clave para tus resultados. ¿Tienes algún horario disponible esta semana para retomar? ¡Te esperamos en la sala!`
+                              )}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex shrink-0 items-center gap-1 font-semibold text-ok hover:underline"
+                            >
+                              <MessageCircle size={13} />
+                              WhatsApp
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
 
-                {cargandoHistorial ? (
-                  <div className="py-6 text-muted">
-                    <Loader2 className="animate-spin" strokeWidth={1.5} />
-                  </div>
-                ) : historial.length === 0 ? (
-                  <p className="rounded-md bg-surface-2 p-4 text-xs text-muted">
-                    Este socio aún no tiene membresías registradas.
-                  </p>
-                ) : (
-                  <ul className="space-y-3">
-                    {(verTodoHistorial ? historial : historial.slice(0, 2)).map((m) => {
-                      const anulada = m.estado === 'ANULADO';
-                      const esVigenteActual =
-                        !anulada && m.membresia_id === seleccionado.membresia_id;
-                      const esVencidaActual = esVigenteActual && m.dias_restantes < 0;
-                      return (
-                        <li
-                          key={m.membresia_id}
-                          className={`rounded-md bg-surface-2 p-4 text-sm ${
-                            anulada
-                              ? 'opacity-50 line-through'
-                              : esVigenteActual
-                              ? 'ring-1 ring-line'
-                              : 'opacity-75'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-bone">{m.plan}</span>
-                              {anulada ? (
-                                <span className="rounded bg-surface px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted ring-1 ring-line">
-                                  Anulada
-                                </span>
-                              ) : esVigenteActual ? (
-                                <span
-                                  className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ring-1 ${
-                                    esVencidaActual
-                                      ? 'bg-bad/15 text-bad ring-bad/30'
-                                      : 'bg-ok/15 text-ok ring-ok/30'
-                                  }`}
-                                >
-                                  {esVencidaActual ? 'Vencida' : 'Vigente'}
-                                </span>
-                              ) : (
-                                <span className="rounded bg-surface px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted ring-1 ring-line">
-                                  Anterior
-                                </span>
-                              )}
-                            </div>
-                            <span className="font-mono text-xs font-semibold text-bone tabular-nums">
-                              {formatearFechaDMY(m.fecha_inicio)} → {formatearFechaDMY(m.fecha_fin)}
-                            </span>
-                          </div>
+                {/* Sub-pestañas para mantener el panel limpio y sin scroll largo */}
+                <div className="flex shrink-0 items-center gap-1 border-b border-line/70 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setTabDetalle('asistencia')}
+                    className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors ${
+                      tabDetalle === 'asistencia'
+                        ? 'border-brand text-brand'
+                        : 'border-transparent text-muted hover:text-bone'
+                    }`}
+                  >
+                    <CalendarDays size={14} strokeWidth={1.75} />
+                    Asistencia semanal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTabDetalle('membresias')}
+                    className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors ${
+                      tabDetalle === 'membresias'
+                        ? 'border-brand text-brand'
+                        : 'border-transparent text-muted hover:text-bone'
+                    }`}
+                  >
+                    <RefreshCw size={13} strokeWidth={1.75} />
+                    Membresías{historial.length > 0 ? ` (${historial.length})` : ''}
+                  </button>
+                </div>
 
-                          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted tabular-nums">
-                            <span>
-                              Total:{' '}
-                              <strong className="font-medium text-bone">
-                                {soles(m.precio_total)}
-                              </strong>
-                            </span>
-                            <span>
-                              Pagado:{' '}
-                              <strong className="font-medium text-ok">
-                                {soles(m.monto_pagado)}
-                              </strong>
-                            </span>
-                            {m.saldo_pendiente > 0 && (
-                              <span className="font-semibold text-warn">
-                                Deuda: {soles(m.saldo_pendiente)}
-                              </span>
-                            )}
-                          </div>
+                {/* Contenido desplazable de la pestaña activa */}
+                <div className="min-h-0 flex-1 overflow-y-auto pt-3 pr-0.5">
+                  {tabDetalle === 'asistencia' ? (
+                    <WeeklyAttendanceCalendar
+                      asistencias={asistenciasSocio}
+                      planNombre={seleccionado.plan}
+                    />
+                  ) : (
+                    <div className="space-y-2.5">
+                      {historial.length > 3 && (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setVerTodoHistorial((v) => !v)}
+                            className="text-xs font-medium text-brand hover:underline"
+                          >
+                            {verTodoHistorial ? 'Ver recientes' : `Ver todas (${historial.length})`}
+                          </button>
+                        </div>
+                      )}
 
-                          {/* Acciones: editar plan/fechas (todo staff) y anular (solo admin) */}
-                          {!anulada && (
-                            <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-line/60 pt-2.5">
-                              {anulandoId !== m.membresia_id && (
-                                <button
-                                  type="button"
-                                  onClick={() => setMembresiaEditar(m)}
-                                  className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-brand"
-                                >
-                                  <Edit3 size={13} strokeWidth={1.5} />
-                                  Editar plan / fechas
-                                </button>
-                              )}
-
-                              {esAdmin &&
-                                (anulandoId === m.membresia_id ? (
-                                  <div className="flex items-center gap-1.5">
-                                    <input
-                                      type="text"
-                                      placeholder="Motivo (mín. 4 caracteres)"
-                                      value={motivoAnular}
-                                      onChange={(e) => setMotivoAnular(e.target.value)}
-                                      className="field !min-h-8 !w-44 !px-2.5 text-xs"
-                                    />
-                                    <button
-                                      type="button"
-                                      disabled={procesandoAccion || motivoAnular.trim().length < 4}
-                                      onClick={() => handleAnularMembresia(m.membresia_id)}
-                                      className="btn btn-secondary !min-h-8 !px-2.5"
-                                    >
-                                      <Check size={14} strokeWidth={1.5} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setAnulandoId(null)}
-                                      className="btn btn-ghost !min-h-8 !px-2"
-                                    >
-                                      <X size={14} strokeWidth={1.5} />
-                                    </button>
+                      {cargandoHistorial ? (
+                        <div className="py-6 text-muted">
+                          <Loader2 className="animate-spin" strokeWidth={1.5} />
+                        </div>
+                      ) : historial.length === 0 ? (
+                        <p className="rounded-md bg-surface-2 p-4 text-xs text-muted">
+                          Este socio aún no tiene membresías registradas.
+                        </p>
+                      ) : (
+                        <ul className="space-y-2.5">
+                          {(verTodoHistorial ? historial : historial.slice(0, 3)).map((m) => {
+                            const anulada = m.estado === 'ANULADO';
+                            const esVigenteActual =
+                              !anulada && m.membresia_id === seleccionado.membresia_id;
+                            const esVencidaActual = esVigenteActual && m.dias_restantes < 0;
+                            return (
+                              <li
+                                key={m.membresia_id}
+                                className={`rounded-md bg-surface-2 p-3 text-sm ${
+                                  anulada
+                                    ? 'opacity-50 line-through'
+                                    : esVigenteActual
+                                    ? 'ring-1 ring-line'
+                                    : 'opacity-80'
+                                }`}
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-semibold text-bone">{m.plan}</span>
+                                    {anulada ? (
+                                      <span className="rounded bg-surface px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted ring-1 ring-line">
+                                        Anulada
+                                      </span>
+                                    ) : esVigenteActual ? (
+                                      <span
+                                        className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ring-1 ${
+                                          esVencidaActual
+                                            ? 'bg-bad/15 text-bad ring-bad/30'
+                                            : 'bg-ok/15 text-ok ring-ok/30'
+                                        }`}
+                                      >
+                                        {esVencidaActual ? 'Vencida' : 'Vigente'}
+                                      </span>
+                                    ) : (
+                                      <span className="rounded bg-surface px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted ring-1 ring-line">
+                                        Anterior
+                                      </span>
+                                    )}
                                   </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setAnulandoId(m.membresia_id);
-                                      setMotivoAnular('');
-                                    }}
-                                    className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-bad"
-                                  >
-                                    <Ban size={13} strokeWidth={1.5} />
-                                    Anular membresía
-                                  </button>
-                                ))}
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
+                                  <span className="font-mono text-xs font-semibold text-bone tabular-nums">
+                                    {formatearFechaDMY(m.fecha_inicio)} → {formatearFechaDMY(m.fecha_fin)}
+                                  </span>
+                                </div>
+
+                                <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted tabular-nums">
+                                  <span>
+                                    Total:{' '}
+                                    <strong className="font-medium text-bone">
+                                      {soles(m.precio_total)}
+                                    </strong>
+                                  </span>
+                                  <span>
+                                    Pagado:{' '}
+                                    <strong className="font-medium text-ok">
+                                      {soles(m.monto_pagado)}
+                                    </strong>
+                                  </span>
+                                  {m.saldo_pendiente > 0 && (
+                                    <span className="font-semibold text-warn">
+                                      Deuda: {soles(m.saldo_pendiente)}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {!anulada && (
+                                  <div className="mt-2.5 flex flex-wrap items-center gap-4 border-t border-line/60 pt-2">
+                                    {anulandoId !== m.membresia_id && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setMembresiaEditar({ id: m.membresia_id, inicial: m })
+                                        }
+                                        className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-brand"
+                                      >
+                                        <Edit3 size={13} strokeWidth={1.5} />
+                                        Editar plan / fechas
+                                      </button>
+                                    )}
+
+                                    {esAdmin &&
+                                      (anulandoId === m.membresia_id ? (
+                                        <div className="flex items-center gap-1.5">
+                                          <input
+                                            type="text"
+                                            placeholder="Motivo (mín. 4 caracteres)"
+                                            value={motivoAnular}
+                                            onChange={(e) => setMotivoAnular(e.target.value)}
+                                            className="field !min-h-8 !w-44 !px-2.5 text-xs"
+                                          />
+                                          <button
+                                            type="button"
+                                            disabled={
+                                              procesandoAccion || motivoAnular.trim().length < 4
+                                            }
+                                            onClick={() => handleAnularMembresia(m.membresia_id)}
+                                            className="btn btn-secondary !min-h-8 !px-2.5"
+                                          >
+                                            <Check size={14} strokeWidth={1.5} />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => setAnulandoId(null)}
+                                            className="btn btn-ghost !min-h-8 !px-2"
+                                          >
+                                            <X size={14} strokeWidth={1.5} />
+                                          </button>
+                                        </div>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setAnulandoId(m.membresia_id);
+                                            setMotivoAnular('');
+                                          }}
+                                          className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-bad"
+                                        >
+                                          <Ban size={13} strokeWidth={1.5} />
+                                          Anular membresía
+                                        </button>
+                                      ))}
+                                  </div>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
           )}
         </section>
       </div>
@@ -1227,8 +1268,8 @@ export default function SociosPage() {
         <EditMembershipModal
           gymId={gymId}
           socioNombre={formatearNombreSocio(seleccionado)}
-          membresiaId={membresiaEditar.membresia_id}
-          membresiaInicial={membresiaEditar}
+          membresiaId={membresiaEditar.id}
+          membresiaInicial={membresiaEditar.inicial}
           onClose={() => setMembresiaEditar(null)}
           onSaved={async (msg) => {
             setMembresiaEditar(null);
