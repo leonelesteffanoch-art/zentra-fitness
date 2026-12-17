@@ -5,7 +5,6 @@ import dynamic from 'next/dynamic';
 import {
   AlertTriangle,
   Ban,
-  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -108,7 +107,6 @@ export default function SociosPage() {
   const [motivoAnular, setMotivoAnular] = useState('');
   const [procesandoAccion, setProcesandoAccion] = useState(false);
   const [verTodoHistorial, setVerTodoHistorial] = useState(false);
-  const [tabDetalle, setTabDetalle] = useState<'asistencia' | 'membresias'>('asistencia');
 
   // Acción híbrida para dar de baja / eliminar socio (staff)
   const [socioBaja, setSocioBaja] = useState<SocioEstado | null>(null);
@@ -193,7 +191,6 @@ export default function SociosPage() {
     setSeleccionado(socio);
     setAnulandoId(null);
     setVerTodoHistorial(false);
-    setTabDetalle('asistencia');
     setCargandoHistorial(true);
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       requestAnimationFrame(() => {
@@ -761,46 +758,80 @@ export default function SociosPage() {
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col">
-                {/* Bloque superior fijo: Identidad + Acciones centradas + Plan actual */}
-                <div className="shrink-0 space-y-2.5 pb-3">
-                  {/* 1. Identidad + estado centrados */}
-                  <div className="text-center">
-                    <div className="flex flex-wrap items-center justify-center gap-2">
-                      <h2 className="truncate font-display text-xl tracking-wide text-bone">
-                        {formatearNombreSocio(seleccionado)}
-                      </h2>
-                      <span
-                        className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${badgeActual?.cls ?? ''}`}
-                      >
-                        {badgeActual?.txt ?? ''}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-xs text-muted">
-                      <span>
-                        DNI <strong className="font-mono font-medium text-bone">{seleccionado.dni}</strong>
-                      </span>
-                      {seleccionado.telefono ? (
+                {/* Bloque superior fijo: Identidad + Acciones + Membresía actual clara */}
+                <div className="shrink-0 space-y-2.5 border-b border-line/70 pb-3">
+                  {/* 1. Identidad + botones secundarios bien espaciados */}
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="truncate text-lg font-bold tracking-tight text-bone">
+                          {formatearNombreSocio(seleccionado)}
+                        </h2>
+                        <span
+                          className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${badgeActual?.cls ?? ''}`}
+                        >
+                          {badgeActual?.txt ?? ''}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
                         <span>
-                          Tel{' '}
-                          <strong className="font-mono font-medium tabular-nums text-bone">
-                            {seleccionado.telefono}
+                          DNI{' '}
+                          <strong className="font-mono font-medium text-bone">
+                            {seleccionado.dni}
                           </strong>
                         </span>
-                      ) : (
-                        <span className="text-warn/90">Sin teléfono</span>
-                      )}
-                    </p>
+                        {seleccionado.telefono ? (
+                          <span>
+                            Cel{' '}
+                            <strong className="font-mono font-medium tabular-nums text-bone">
+                              {seleccionado.telefono}
+                            </strong>
+                          </span>
+                        ) : (
+                          <span className="text-warn/90">Sin teléfono</span>
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setModalSocio('editar')}
+                        className={`btn !min-h-8 !px-2.5 text-xs ${
+                          datosPendientes?.incompleto
+                            ? '!border !border-warn/70 !bg-warn/15 !text-warn font-semibold hover:!bg-warn/25'
+                            : 'btn-secondary !border-sky-400/40 !bg-sky-500/12 !text-sky-300 hover:!bg-sky-500/20'
+                        }`}
+                      >
+                        <Edit3 size={13} strokeWidth={1.75} />
+                        {datosPendientes?.incompleto
+                          ? 'Completar datos'
+                          : datosPendientes?.sinTelefono
+                          ? 'Agregar teléfono'
+                          : 'Editar datos'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void abrirModalBaja(seleccionado)}
+                        className="btn btn-secondary !min-h-8 !px-2.5 !border-bad/35 !bg-bad/10 !text-bad hover:!bg-bad/20 text-xs"
+                        title="Eliminar si no tiene historial o dar de baja del padrón"
+                      >
+                        <UserX size={13} strokeWidth={1.75} />
+                        Dar de baja
+                      </button>
+                    </div>
                   </div>
 
-                  {/* 2. Botones centrados y equilibrados */}
-                  <div className="flex flex-wrap items-center justify-center gap-2">
+                  {/* 2. Acciones principales de cobro/renovación */}
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setModoCobro('renovar')}
                       className="btn btn-primary !min-h-8 !px-3.5 text-xs"
                     >
                       <RefreshCw size={14} strokeWidth={1.75} />
-                      {seleccionado.membresia_id ? 'Renovar' : 'Asignar plan'}
+                      {seleccionado.membresia_id ? 'Renovar membresía' : 'Asignar plan'}
                     </button>
 
                     {seleccionado.saldo_pendiente > 0 && (
@@ -810,45 +841,18 @@ export default function SociosPage() {
                         className="btn btn-secondary !min-h-8 !px-3 !border-warn/55 !bg-warn/15 !text-warn hover:!bg-warn/25 text-xs font-semibold tabular-nums"
                       >
                         <CircleDollarSign size={14} strokeWidth={1.75} />
-                        Cobrar {soles(seleccionado.saldo_pendiente)}
+                        Cobrar deuda ({soles(seleccionado.saldo_pendiente)})
                       </button>
                     )}
-
-                    <button
-                      type="button"
-                      onClick={() => setModalSocio('editar')}
-                      className={`btn !min-h-8 !px-3 text-xs ${
-                        datosPendientes?.incompleto
-                          ? '!border !border-warn/70 !bg-warn/15 !text-warn font-semibold hover:!bg-warn/25'
-                          : 'btn-secondary !border-sky-400/40 !bg-sky-500/12 !text-sky-300 hover:!bg-sky-500/20'
-                      }`}
-                    >
-                      <Edit3 size={13} strokeWidth={1.75} />
-                      {datosPendientes?.incompleto
-                        ? 'Completar datos'
-                        : datosPendientes?.sinTelefono
-                        ? 'Agregar teléfono'
-                        : 'Editar datos'}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void abrirModalBaja(seleccionado)}
-                      className="btn btn-secondary !min-h-8 !px-3 !border-bad/35 !bg-bad/10 !text-bad hover:!bg-bad/20 text-xs"
-                      title="Eliminar si no tiene historial o dar de baja del padrón"
-                    >
-                      <UserX size={13} strokeWidth={1.75} />
-                      Dar de baja
-                    </button>
                   </div>
 
-                  {/* 3. Membresía actual limpia + acceso directo a Editar plan / fechas */}
+                  {/* 3. Tarjeta clara de Membresía actual con columnas etiquetadas */}
                   {seleccionado.membresia_id && seleccionado.fecha_inicio && seleccionado.fecha_fin ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line/80 bg-surface-2/50 px-3.5 py-2.5">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-sm font-semibold text-bone">
-                            {seleccionado.plan ?? 'Plan vigente'}
+                    <div className="rounded-lg border border-line/80 bg-surface-2/45 px-3.5 py-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/50 pb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                            Membresía actual
                           </span>
                           {seleccionado.dias_restantes !== null && (
                             <span
@@ -866,30 +870,61 @@ export default function SociosPage() {
                             </span>
                           )}
                         </div>
-                        <p className="mt-0.5 font-mono text-xs text-muted tabular-nums">
-                          {formatearFechaDMY(seleccionado.fecha_inicio)} →{' '}
-                          <strong className="font-medium text-bone">
-                            {formatearFechaDMY(seleccionado.fecha_fin)}
-                          </strong>
-                        </p>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMembresiaEditar({
+                              id: seleccionado.membresia_id!,
+                              inicial: membresiaActualHistorial,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded border border-line bg-surface px-2.5 py-1 text-xs font-medium text-bone transition-colors hover:border-brand/60 hover:text-brand"
+                        >
+                          <Edit3 size={12} strokeWidth={1.75} />
+                          Editar plan / fechas
+                        </button>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setMembresiaEditar({
-                            id: seleccionado.membresia_id!,
-                            inicial: membresiaActualHistorial,
-                          })
-                        }
-                        className="btn btn-secondary shrink-0 !min-h-8 !px-3 text-xs hover:!border-brand/60 hover:!text-brand"
-                      >
-                        <Edit3 size={13} strokeWidth={1.75} />
-                        Editar plan / fechas
-                      </button>
+                      <div className="mt-2 grid grid-cols-3 gap-3 text-xs">
+                        <div className="min-w-0">
+                          <span className="block text-[10px] uppercase tracking-wider text-muted">
+                            Plan
+                          </span>
+                          <span className="mt-0.5 block truncate font-semibold text-bone">
+                            {seleccionado.plan ?? 'Plan vigente'}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] uppercase tracking-wider text-muted">
+                            Inicio
+                          </span>
+                          <span className="mt-0.5 block font-mono font-semibold text-bone tabular-nums">
+                            {formatearFechaDMY(seleccionado.fecha_inicio)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] uppercase tracking-wider text-muted">
+                            {seleccionado.dias_restantes !== null && seleccionado.dias_restantes < 0
+                              ? 'Venció'
+                              : 'Vence'}
+                          </span>
+                          <span
+                            className={`mt-0.5 block font-mono font-semibold tabular-nums ${
+                              seleccionado.semaforo === 'ROJO'
+                                ? 'text-bad'
+                                : seleccionado.semaforo === 'AMBAR'
+                                ? 'text-warn'
+                                : 'text-ok'
+                            }`}
+                          >
+                            {formatearFechaDMY(seleccionado.fecha_fin)}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between rounded-lg border border-line/80 bg-surface-2/50 px-3.5 py-2.5 text-xs text-muted">
+                    <div className="flex items-center justify-between rounded-lg border border-line/80 bg-surface-2/45 px-3.5 py-2.5 text-xs text-muted">
                       <span>Sin membresía registrada actualmente.</span>
                       <button
                         type="button"
@@ -901,16 +936,16 @@ export default function SociosPage() {
                     </div>
                   )}
 
-                  {/* 4. Avisos discretos sin sobrecargar ni duplicar botones */}
+                  {/* 4. Avisos discretos en 1 línea */}
                   {(datosPendientes?.incompleto ||
                     seleccionado.saldo_pendiente > 0 ||
                     estaInactivo) && (
                     <div className="space-y-1">
                       {datosPendientes?.incompleto && (
-                        <p className="flex items-center justify-center gap-1.5 rounded-md bg-warn/8 px-2.5 py-1 text-center text-[11px] text-warn/90">
+                        <p className="flex items-center gap-1.5 rounded-md bg-warn/8 px-2.5 py-1 text-[11px] text-warn/90">
                           <AlertTriangle size={12} strokeWidth={2} className="shrink-0" />
                           <span>
-                            Falta:{' '}
+                            Falta completar:{' '}
                             {[
                               datosPendientes.dniProvisional ? 'DNI real' : null,
                               datosPendientes.nombrePendiente ? 'nombre/apellido' : null,
@@ -927,7 +962,8 @@ export default function SociosPage() {
                           <span className="flex min-w-0 items-center gap-1.5 truncate text-bone">
                             <AlertTriangle size={12} strokeWidth={2} className="shrink-0 text-bad" />
                             <span className="truncate">
-                              Saldo pendiente: <strong className="text-bad">{soles(seleccionado.saldo_pendiente)}</strong>
+                              Saldo pendiente:{' '}
+                              <strong className="text-bad">{soles(seleccionado.saldo_pendiente)}</strong>
                               {diasAtraso > 0 ? ` · hace ${diasAtraso}d` : ''}
                             </span>
                           </span>
@@ -982,67 +1018,41 @@ export default function SociosPage() {
                   )}
                 </div>
 
-                {/* Sub-pestañas centradas en barra limpia */}
-                <div className="grid shrink-0 grid-cols-2 gap-1 rounded-lg bg-surface-2/70 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setTabDetalle('asistencia')}
-                    className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold transition-colors ${
-                      tabDetalle === 'asistencia'
-                        ? 'bg-surface text-brand shadow-sm ring-1 ring-line/80'
-                        : 'text-muted hover:text-bone'
-                    }`}
-                  >
-                    <CalendarDays size={14} strokeWidth={1.75} />
-                    Asistencia semanal
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTabDetalle('membresias')}
-                    className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold transition-colors ${
-                      tabDetalle === 'membresias'
-                        ? 'bg-surface text-brand shadow-sm ring-1 ring-line/80'
-                        : 'text-muted hover:text-bone'
-                    }`}
-                  >
-                    <RefreshCw size={13} strokeWidth={1.75} />
-                    Membresías{historial.length > 0 ? ` (${historial.length})` : ''}
-                  </button>
-                </div>
+                {/* Cuerpo inferior aprovechando todo el espacio: Asistencia + Historial de membresías */}
+                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pt-3 pr-0.5">
+                  <WeeklyAttendanceCalendar
+                    asistencias={asistenciasSocio}
+                    planNombre={seleccionado.plan}
+                    compact
+                  />
 
-                {/* Contenido desplazable de la pestaña activa */}
-                <div className="min-h-0 flex-1 overflow-y-auto pt-3 pr-0.5">
-                  {tabDetalle === 'asistencia' ? (
-                    <WeeklyAttendanceCalendar
-                      asistencias={asistenciasSocio}
-                      planNombre={seleccionado.plan}
-                      compact
-                    />
-                  ) : (
-                    <div className="space-y-2.5">
-                      {historial.length > 3 && (
-                        <div className="flex justify-end">
-                          <button
-                            type="button"
-                            onClick={() => setVerTodoHistorial((v) => !v)}
-                            className="text-xs font-medium text-brand hover:underline"
-                          >
-                            {verTodoHistorial ? 'Ver recientes' : `Ver todas (${historial.length})`}
-                          </button>
-                        </div>
+                  <div className="space-y-2 border-t border-line/70 pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                        Membresías registradas{historial.length > 0 ? ` (${historial.length})` : ''}
+                      </h3>
+                      {historial.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() => setVerTodoHistorial((v) => !v)}
+                          className="text-xs font-medium text-brand hover:underline"
+                        >
+                          {verTodoHistorial ? 'Ver recientes' : `Ver todas (${historial.length})`}
+                        </button>
                       )}
+                    </div>
 
-                      {cargandoHistorial ? (
-                        <div className="py-6 text-muted">
-                          <Loader2 className="animate-spin" strokeWidth={1.5} />
-                        </div>
-                      ) : historial.length === 0 ? (
-                        <p className="rounded-md bg-surface-2 p-4 text-xs text-muted">
-                          Este socio aún no tiene membresías registradas.
-                        </p>
-                      ) : (
-                        <ul className="space-y-2.5">
-                          {(verTodoHistorial ? historial : historial.slice(0, 3)).map((m) => {
+                    {cargandoHistorial ? (
+                      <div className="py-4 text-muted">
+                        <Loader2 className="animate-spin" strokeWidth={1.5} />
+                      </div>
+                    ) : historial.length === 0 ? (
+                      <p className="rounded-md bg-surface-2 p-3 text-xs text-muted">
+                        Este socio aún no tiene membresías registradas.
+                      </p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {(verTodoHistorial ? historial : historial.slice(0, 2)).map((m) => {
                             const anulada = m.estado === 'ANULADO';
                             const esVigenteActual =
                               !anulada && m.membresia_id === seleccionado.membresia_id;
@@ -1170,7 +1180,6 @@ export default function SociosPage() {
                         </ul>
                       )}
                     </div>
-                  )}
                 </div>
               </div>
           )}
