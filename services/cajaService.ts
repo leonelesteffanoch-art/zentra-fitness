@@ -627,6 +627,83 @@ export async function resumenPeriodo(desde: string, hasta: string): Promise<Resu
   return (data ?? []) as ResumenPeriodoFila[];
 }
 
+type VentaLineaResumen = {
+  venta_grupo_id: string | null;
+  descripcion: string | null;
+  cantidad: number | null;
+};
+
+/**
+ * Reemplaza el genérico "Venta mostrador" en movimientos de tipo VENTA_PRODUCTO
+ * por los productos reales vendidos (p. ej. "Agua Cielo ×2, Proteína").
+ */
+async function enriquecerConceptosVenta(
+  movimientos: MovimientoExport[],
+  ventasConocidas: VentaLineaResumen[] = []
+): Promise<MovimientoExport[]> {
+  const idsVenta = movimientos
+    .filter((m) => m.categoria === 'VENTA_PRODUCTO')
+    .map((m) => m.movimiento_id);
+  if (idsVenta.length === 0) return movimientos;
+
+  const { data: linksData, error: linksErr } = await supabase
+    .from('movimientos_caja')
+    .select('id, venta_grupo_id')
+    .in('id', idsVenta);
+  if (linksErr || !linksData || linksData.length === 0) return movimientos;
+
+  const grupoPorMov = new Map<string, string>();
+  const gruposNecesarios = new Set<string>();
+  for (const row of linksData) {
+    if (row.id && row.venta_grupo_id) {
+      grupoPorMov.set(String(row.id), String(row.venta_grupo_id));
+      gruposNecesarios.add(String(row.venta_grupo_id));
+    }
+  }
+  if (gruposNecesarios.size === 0) return movimientos;
+
+  const itemsPorGrupo = new Map<string, string[]>();
+  const agregarLinea = (grupoId: string, desc: string, cant: number) => {
+    const etiqueta = cant > 1 ? `${desc} ×${cant}` : desc;
+    const lista = itemsPorGrupo.get(grupoId) ?? [];
+    lista.push(etiqueta);
+    itemsPorGrupo.set(grupoId, lista);
+  };
+
+  for (const v of ventasConocidas) {
+    if (v.venta_grupo_id && v.descripcion && gruposNecesarios.has(v.venta_grupo_id)) {
+      agregarLinea(v.venta_grupo_id, String(v.descripcion), Number(v.cantidad) || 1);
+    }
+  }
+
+  const gruposFaltantes = Array.from(gruposNecesarios).filter((g) => !itemsPorGrupo.has(g));
+  if (gruposFaltantes.length > 0) {
+    const { data: extraVentas } = await supabase
+      .from('ventas_productos')
+      .select('venta_grupo_id, descripcion, cantidad')
+      .in('venta_grupo_id', gruposFaltantes)
+      .limit(500);
+    for (const v of extraVentas ?? []) {
+      if (v.venta_grupo_id && v.descripcion) {
+        agregarLinea(
+          String(v.venta_grupo_id),
+          String(v.descripcion),
+          Number(v.cantidad) || 1
+        );
+      }
+    }
+  }
+
+  return movimientos.map((m) => {
+    if (m.categoria !== 'VENTA_PRODUCTO') return m;
+    const grupoId = grupoPorMov.get(m.movimiento_id);
+    if (!grupoId) return m;
+    const items = itemsPorGrupo.get(grupoId);
+    if (!items || items.length === 0) return m;
+    return { ...m, Concepto: items.join(', ') };
+  });
+}
+
 /** Filas en formato contable para exportar a .xlsx (paginadas, máx. 1000). */
 export async function movimientosParaExport(
   gymId: string,
@@ -646,7 +723,8 @@ export async function movimientosParaExport(
     .order('Hora')
     .range(pagina * tam, pagina * tam + tam - 1);
   if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as MovimientoExport[];
+  const filas = (data ?? []) as unknown as MovimientoExport[];
+  return enriquecerConceptosVenta(filas);
 }
 
 /** Resumen por cada día de un mes (1..12) para el calendario del panel administrador. */
@@ -721,9 +799,8 @@ export async function obtenerDetalleDia(
       .limit(500),
     supabase
       .from('ventas_productos')
-      .select('descripcion, cantidad, total')
+      .select('venta_grupo_id, descripcion, cantidad, total, estado')
       .eq('gym_id', gymId)
-      .eq('estado', 'ACTIVO')
       .gte('created_at', inicioDia)
       .lte('created_at', finDia)
       .limit(500),
@@ -746,7 +823,16 @@ export async function obtenerDetalleDia(
   if (asisRes.error) throw new Error(asisRes.error.message);
   if (sociosRes.error) throw new Error(sociosRes.error.message);
 
-  const movimientos = (movRes.data ?? []) as unknown as MovimientoExport[];
+  const ventasDia = (ventasRes.data ?? []) as Array<{
+    venta_grupo_id: string | null;
+    descripcion: string | null;
+    cantidad: number | null;
+    total: number | null;
+    estado: string | null;
+  }>;
+
+  const rawMovimientos = (movRes.data ?? []) as unknown as MovimientoExport[];
+  const movimientos = await enriquecerConceptosVenta(rawMovimientos, ventasDia);
   const porMetodo: Record<MetodoPago, number> = {
     Efectivo: 0,
     Yape: 0,
@@ -796,8 +882,10 @@ export async function obtenerDetalleDia(
     .sort((a, b) => b.total - a.total);
 
   const mapaProductos = new Map<string, { total: number; unidades: number }>();
-  for (const v of ventasRes.data ?? []) {
-    const nombre = String(v.descripcion);
+  for (const v of ventasDia) {
+    if (v.estado !== 'ACTIVO') continue;
+    const nombre = String(v.descripcion ?? '');
+    if (!nombre) continue;
     const prev = mapaProductos.get(nombre) ?? { total: 0, unidades: 0 };
     mapaProductos.set(nombre, {
       total: Math.round((prev.total + (Number(v.total) || 0)) * 100) / 100,

@@ -765,6 +765,12 @@ export function AdminDailyCalendar({
                                       <span className={anulado ? 'line-through' : ''}>
                                         {m.Concepto}
                                       </span>
+                                      {m.categoria === 'VENTA_PRODUCTO' &&
+                                        m.Concepto.toLowerCase() !== 'venta mostrador' && (
+                                          <span className="ml-1.5 inline-block rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-normal text-muted">
+                                            Mostrador
+                                          </span>
+                                        )}
                                       {anulado && (
                                         <span className="ml-1.5 inline-block rounded bg-bad/15 px-1.5 py-0.5 text-[10px] font-semibold text-bad">
                                           Anulado
