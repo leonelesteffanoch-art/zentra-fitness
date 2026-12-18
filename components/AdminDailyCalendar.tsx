@@ -164,6 +164,19 @@ export function AdminDailyCalendar({
 
   useEffect(() => {
     if (!diaAbierto) return;
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyPadding = body.style.paddingRight;
+    const scrollbarW = window.innerWidth - html.clientWidth;
+
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+    if (scrollbarW > 0) {
+      body.style.paddingRight = `${scrollbarW}px`;
+    }
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (onSeleccionarDia) onSeleccionarDia(null);
@@ -171,7 +184,12 @@ export function AdminDailyCalendar({
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      body.style.paddingRight = prevBodyPadding;
+    };
   }, [diaAbierto, onSeleccionarDia]);
 
   const mapaMes = useMemo(
@@ -473,7 +491,7 @@ export function AdminDailyCalendar({
         <Portal>
           <div
             onClick={() => abrirDia(null)}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs sm:items-center sm:p-6"
+            className="fixed inset-0 z-50 flex items-end justify-center overscroll-none bg-black/80 backdrop-blur-xs sm:items-center sm:p-6"
           >
             <div
               role="dialog"
@@ -550,7 +568,7 @@ export function AdminDailyCalendar({
               </header>
 
               {/* Contenido desplazable */}
-              <div className="flex-1 space-y-5 overflow-y-auto p-5">
+              <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain p-5">
                 {cargandoDia ? (
                   <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted">
                     <Loader2 size={18} className="animate-spin text-brand" />
